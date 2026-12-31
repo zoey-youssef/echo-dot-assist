@@ -1304,6 +1304,9 @@ static void respond_to(int fd, int code, const char *type, const char *who, cons
                     : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Payload Too Large" : code == 503 ? "Service Unavailable" : "Error";
     int n = snprintf(h, sizeof h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n%s%s\r\n",
                      code, msg, type, len, who, extra ? extra : "");
+    /* snprintf counts what it had no room for too: that many bytes sent would be the stack behind h, and headers cut
+     * short make no answer.  None comes near (the longest set is ~930 bytes, respond_s's): for one added later */
+    if (n < 0 || (size_t)n >= sizeof h) { fprintf(stderr, "web: %d bytes of headers do not fit, no answer sent\n", n); return; }
     if (send_all(fd, h, (size_t)n) == 0 && len) send_all(fd, body, len);
 }
 /* The API: any page's (another Echo's calls it) */
