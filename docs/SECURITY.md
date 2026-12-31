@@ -25,6 +25,10 @@ Put the Echo on a network without internet as a second layer.
   the key when you add the Echo, sets it over an encrypted connection, and clears it when you delete the device.
   **Until then anyone on the network can connect**, or set a key first (then see
   [When something is wrong](../README.md#when-something-is-wrong)). The key lives in `/data/local/hassmic/state/api_key`.
+  Four connections at a time. One that has not finished connecting (the handshake and a first message) 20 seconds
+  after it began is closed, so connections left silent do not keep Home Assistant out. Two ways to do that are left to
+  someone on the network: to keep opening new ones, and, before a key is set, to finish connecting without one on all
+  four and then say nothing, since a link that was made may be silent. A restart of the Echo frees them.
 - **Wyoming**: unencrypted and unauthenticated, like every Wyoming satellite.
 - **HTTPS out** (replies and media from a Home Assistant that serves HTTPS, online updates, the plugin index,
   Amazon's downloads, a Music Assistant given as `https://`/`wss://`): hassmic's own TLS client (mbedTLS 3.6 LTS, TLS

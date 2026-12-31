@@ -64,6 +64,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <math.h>
@@ -282,6 +283,8 @@ static int write2(int fd, const void *h, size_t hn, const void *d, size_t dn)
 #define OUT_STALL_S 15                  /* the writer's SO_SNDTIMEO, main.c's 5 s before: blocking nobody now, a link
                                          * rides out the reporter's Wi-Fi stalls (10 s) rather than Home Assistant
                                          * setting it up anew over the same weak Wi-Fi */
+#define LINK_MS 20000                   /* serve(): from accept to the first whole message.  Milliseconds as a rule; a
+                                         * busy Home Assistant over weak Wi-Fi stalls for 10 s (OUT_STALL_S) */
 #define OUT_KEEP (64 << 10)             /* the buffer's size once it emptied again */
 #define OUT_DRAIN_MS 2000               /* what a link that ends still gets to send: a DisconnectResponse, a refusal */
 struct outq {
@@ -2785,10 +2788,32 @@ static int handle(unsigned type, const unsigned char *p, size_t len)
     return keep;
 }
 
+/* A client has its place (MAX_CLIENTS: four) from accept on, and nothing it does before its first message says that it is
+ * one: four connections that sent nothing, from anyone on the network, kept Home Assistant out for good ("client
+ * refused"; keepalive ends only a peer that is gone).  So all up to that first message, the handshake with it, has
+ * LINK_MS, as a whole: a timeout per read would start anew with every byte.  A link that was made may be silent */
+static __thread long long made_by;      /* serve()'s thread: now_ms by when, 0: the link is made */
+static ssize_t link_read(int fd, void *buf, size_t n)
+{
+    char *p = buf; size_t got = 0;
+    if (!made_by) return read_full(fd, buf, n);
+    while (got < n) {
+        struct pollfd f = { fd, POLLIN, 0 }; long long left = made_by - now_ms(); ssize_t r; int k = 0;
+        if (left <= 0 || !(k = poll(&f, 1, (int)left))) {
+            LOGT(LOG_NETWORK, "client said too little in %d s, link closed\n", LINK_MS / 1000);
+            return -1;
+        }
+        if (k < 0 || (r = read(fd, p + got, n - got)) < 0) { if (errno == EINTR) continue; return -1; }
+        if (!r) break;
+        got += (size_t)r;
+    }
+    return (ssize_t)got;
+}
+
 static int read_varint(int fd, uint32_t *out)
 {
     uint32_t v = 0; unsigned char c;
-    for (int sh = 0; sh < 35; sh += 7) { if (read_full(fd, &c, 1) != 1) return -1; v |= (uint32_t)(c & 0x7f) << sh; if (!(c & 0x80)) { *out = v; return 0; } }
+    for (int sh = 0; sh < 35; sh += 7) { if (link_read(fd, &c, 1) != 1) return -1; v |= (uint32_t)(c & 0x7f) << sh; if (!(c & 0x80)) { *out = v; return 0; } }
     return -1;
 }
 
@@ -2796,9 +2821,9 @@ static int read_varint(int fd, uint32_t *out)
 static long read_frame(int fd, unsigned char *buf)
 {
     unsigned char h[2];
-    if (read_full(fd, h, 2) != 2) return -1;
+    if (link_read(fd, h, 2) != 2) return -1;
     size_t len = (size_t)h[0] << 8 | h[1];
-    return len && read_full(fd, buf, len) != (ssize_t)len ? -1 : (long)len;
+    return len && link_read(fd, buf, len) != (ssize_t)len ? -1 : (long)len;
 }
 
 /* Client hello (ignored), handshake message 1, our server hello and message 2.  With a key only that key gets through;
@@ -2810,7 +2835,7 @@ static int noise_handshake(int fd, struct outq *q, int slot, unsigned char *buf)
 {
     static const uint8_t zero[32]; uint8_t psk[32], payload[64], out[32 + NOISE_TAG + 1]; unsigned char pre;
     struct noise_hs hs; struct noise_cs tx, rx; char hello[160]; int keyed; long n;
-    if (read_frame(fd, buf) < 0 || read_full(fd, &pre, 1) != 1 || pre != 1 || (n = read_frame(fd, buf)) < 1 || buf[0] != 0) return -1;
+    if (read_frame(fd, buf) < 0 || link_read(fd, &pre, 1) != 1 || pre != 1 || (n = read_frame(fd, buf)) < 1 || buf[0] != 0) return -1;
     pthread_mutex_lock(&core_lock);
     keyed = have_key; memcpy(psk, have_key ? api_key : zero, 32);
     pthread_mutex_unlock(&core_lock);
@@ -2855,9 +2880,9 @@ static void serve(int fd)
     int keyed = have_key;
     pthread_mutex_unlock(&core_lock);
     if (slot < 0) { fprintf(stderr, "client refused: %d connections already\n", MAX_CLIENTS); out_close(q); free(buf); free(pt); return; }
-    reply_fd = fd;
+    reply_fd = fd; made_by = now_ms() + LINK_MS;
 
-    if (read_full(fd, &pre, 1) != 1) goto done;
+    if (link_read(fd, &pre, 1) != 1) goto done;
     if (pre == 1) {
         if (noise_handshake(fd, q, slot, buf)) goto done;
         enc = 1;
@@ -2873,18 +2898,19 @@ static void serve(int fd)
         const unsigned char *msg = buf;
         if (enc) {
             long fl, pl;
-            if (read_full(fd, &pre, 1) != 1 || pre != 1 || (fl = read_frame(fd, buf)) < 0) break;
+            if (link_read(fd, &pre, 1) != 1 || pre != 1 || (fl = read_frame(fd, buf)) < 0) break;
             if ((pl = noise_decrypt(&clients[slot].rx, buf, fl, pt)) < 4) { fprintf(stderr, "encryption: bad frame, closing\n"); break; }
             type = pt[0] << 8 | pt[1]; len = pt[2] << 8 | pt[3];
             if (len != (uint32_t)pl - 4) break;
             msg = pt + 4;
         } else {
-            if (!first && read_full(fd, &pre, 1) != 1) break;
+            if (!first && link_read(fd, &pre, 1) != 1) break;
             if (pre != 0) break;
             if (read_varint(fd, &len) || read_varint(fd, &type) || len > (1 << 20)) break;
             if (len > cap) { unsigned char *nb = realloc(buf, len); if (!nb) break; buf = nb; cap = len; msg = buf; }
-            if (len && read_full(fd, buf, len) != (ssize_t)len) break;
+            if (len && link_read(fd, buf, len) != (ssize_t)len) break;
         }
+        made_by = 0;
         if (!handle(type, msg, len)) break;
     }
 

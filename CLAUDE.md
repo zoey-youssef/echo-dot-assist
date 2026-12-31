@@ -69,6 +69,8 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
 .venv/bin/python tests/fake_ha_esphome_buttons.py  #   runs cancelled while HA thinks or streams, the "Button" event entity
 .venv/bin/python tests/fake_ha_esphome_address.py  #   a link that reads nothing stalls only itself, a new address: links
                                                    #   closed, mDNS announced again
+.venv/bin/python tests/fake_ha_esphome_silent.py   #   the API's four places: silent and dripping connections give them up
+                                                   #   within 20 s, a link that was made stays (plain sockets)
 .venv/bin/python tests/fake_ha_bt_chime.py         # a phone connects (HASSMIC_FAKE_PHONE): chime and words apart
 .venv/bin/python tests/fake_radio.py          # the Echo 4's Thread and Zigbee radio (radio.c): the real rcpbridge
                                              # (build/rcpbridge-host) before a stand-in RCP (tests/fake_rcp.py), a
