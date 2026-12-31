@@ -9,8 +9,6 @@ UNTESTED=1                                  # scripts/setup.sh lists the model a
 
 XDA=https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/
 FTVDB=https://ftvdb.com/echo/firmware/com.amazon.radar.android.os/17af64ecc5b8f0303daf4e2a37c75b1a-12718777476-fire-os-6-5-7-2-ns6572-6436-2026-03-21/
-NDK=toolchain/android-ndk-r21e
-NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
 
 STEPS="
 tools|Tools on this PC
@@ -52,12 +50,7 @@ step_files() {
         need+=($FW/$FIRMWARE_FILE $FIRMWARE_SHA256 "Fire OS $FIRMWARE_ID: $FTVDB")
     need_files "${need[@]}" || return 1
     [ "$BUILD_MODE" = prebuilt ] && return 0          # nothing to build with
-    if [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]; then ok "Android NDK r21e"; else
-        mkdir -p toolchain
-        need_space $NDK_MB "The Android NDK" || return 1
-        TASK_NOTE="du -h toolchain/ndk.zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o toolchain/ndk.zip $NDK_URL &&
-            task "Unpacking the NDK" unzip -q -o toolchain/ndk.zip -d toolchain && rm -f toolchain/ndk.zip || return 1
-    fi
+    ndk_get || return 1
     kernel_tools
 }
 

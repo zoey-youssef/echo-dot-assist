@@ -72,7 +72,7 @@ fork: whoever makes it switches them on, Settings > General > Features):
   "Keep it as it is" on a rooted Echo, `--from`. An Echo without a backup is restarted into TWRP for it.
 - Not the unlock: it is done by hand before TWRP is there, and writes its own parts. If the unlock goes wrong, this
   backup does not exist yet. **The model check comes after the unlock too**: that the Echo is the one the thread is for,
-  only you can check, on its label, before you open it.
+  only you can check, on its label, before you open it ([what to look at](DOWNLOADS.md#not-downloaded-by-the-setup)).
 - Not what you run by hand (`scripts/install-system.sh`, the steps in a model's README), nor updates later on.
 
 A backup counts for one Echo only, by its storage chip's ID, never by its serial number. Before the setup's first write

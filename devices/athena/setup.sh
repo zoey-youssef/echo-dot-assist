@@ -6,8 +6,6 @@
 # then flashes boot-root.zip, and the install is written from the running OS (INSTALL=running).
 
 XDA=https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-2nd-gen-2021-athena.4804958/
-NDK=toolchain/android-ndk-r21e
-NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
 
 STEPS="
 tools|Tools on this PC
@@ -65,12 +63,7 @@ step_files() {
     # policy tool comes from Magisk's release (magiskpolicy_get, at the network and install steps)
     need_files "${need[@]}" || return 1
     [ "$BUILD_MODE" = prebuilt ] && return 0          # nothing to build with
-    if [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]; then ok "Android NDK r21e"; else
-        mkdir -p toolchain
-        need_space $NDK_MB "The Android NDK" || return 1
-        TASK_NOTE="du -h toolchain/ndk.zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o toolchain/ndk.zip $NDK_URL &&
-            task "Unpacking the NDK" unzip -q -o toolchain/ndk.zip -d toolchain && rm -f toolchain/ndk.zip || return 1
-    fi
+    ndk_get || return 1
     kernel_tools
 }
 

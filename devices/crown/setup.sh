@@ -8,8 +8,6 @@ XDA=https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-1st-gen-
 QEMU=toolchain/qemu-arm                     # magiskpolicy runs under it, against the unpacked firmware
 QEMU_URL=https://github.com/multiarch/qemu-user-static/releases/download/v7.2.0-1/qemu-arm-static
 QEMU_SHA256=9f07762a3cd0f8a199cb5471a92402a4765f8e2fcb7fe91a87ee75da9616a806
-NDK=toolchain/android-ndk-r21e
-NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
 
 STEPS="
 tools|Tools on this PC
@@ -72,12 +70,7 @@ step_files() {
     # the policy is patched on the PC, under qemu against the unpacked firmware (qemu_arm: scripts/lib/setup.sh)
     qemu_arm || return 1
     [ "$BUILD_MODE" = prebuilt ] && return 0          # nothing to build with
-    if [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]; then ok "Android NDK r21e"; else
-        mkdir -p toolchain
-        need_space $NDK_MB "The Android NDK" || return 1
-        TASK_NOTE="du -h toolchain/ndk.zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o toolchain/ndk.zip $NDK_URL &&
-            task "Unpacking the NDK" unzip -q -o toolchain/ndk.zip -d toolchain && rm -f toolchain/ndk.zip || return 1
-    fi
+    ndk_get || return 1
     kernel_tools
 }
 

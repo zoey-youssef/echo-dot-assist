@@ -500,6 +500,28 @@ space_ahead() {
         warn "less than $(( (mb + 999) / 1000 )) GB free here ($(df -Ph . | awk 'NR == 2 { print $4 }')): what this setup unpacks takes about that"
 }
 
+# ndk_get: the Android NDK, which a build here compiles the Echo's programs with.  Only the pinned file is unpacked: any
+# other is deleted.  Google publishes a SHA-1 and a size for it (dl.google.com/android/repository/repository2-3.xml:
+# c3ebc83c96a4d7f539bd72c241b2be9dcd29bda9, 1190670072 bytes); the file with both, fetched 2026-12-31, has this SHA-256,
+# the one CI holds it to as well (.github/workflows/build.yml).  Every other download: docs/DOWNLOADS.md
+NDK=toolchain/android-ndk-r21e
+NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
+NDK_SHA256=ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e
+ndk_get() {
+    local zip=toolchain/ndk.zip new=toolchain/ndk.new
+    [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ] && { ok "Android NDK r21e"; return 0; }
+    [ -n "$DRY" ] || mkdir -p toolchain
+    need_space $NDK_MB "The Android NDK" || return 1
+    TASK_NOTE="du -h $zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o $zip $NDK_URL || { rm -f $zip; return 1; }
+    [ -n "$DRY" ] || task "Checking the NDK's checksum" _good $zip $NDK_SHA256 || {
+        rm -f $zip; fail "The NDK that arrived is not the pinned file. It was deleted, nothing of it was used."
+        info "Try again. If it happens twice, something between here and dl.google.com changes it."; return 1; }
+    # under its own name only once it is whole: what is there under that name is taken as it is the next time
+    [ -n "$DRY" ] || rm -rf "${new:?}"
+    task "Unpacking the NDK" unzip -q -o $zip -d $new || { rm -rf "${new:?}" $zip; return 1; }
+    [ -n "$DRY" ] || { rm -rf "${NDK:?}" && mv "$new/${NDK##*/}" "$NDK" && rm -rf "${new:?}" $zip; } || { fail "The NDK could not be put in its place, $NDK."; return 1; }
+}
+
 # Nothing here comes out of the XDA threads' files any more (2026-11-09: their author asks that they are only used by
 # hand, as the threads say; unlock_thread).  The two programs the install took out of boot-root.zip come from where
 # they were made instead, each checked against its own sha256 (a file that broke off is fetched again, issue #10):

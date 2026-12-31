@@ -38,7 +38,11 @@ adb() {
 }
 uv() { echo "uv $* serial=${ANDROID_SERIAL-none}" >> $Q/calls; [ "$1" = run ] && [ -n "$FB_PORT" ] && touch $Q/port; return ${FB_EXIT:-0}; }
 build_path_ok() { :; }        # scripts/lib/build.sh is not sourced here
-git() { echo "git $*" >> $Q/calls; [ "$1" != clone ] || { mkdir -p "$3/contrib"; echo rule > "$3/contrib/73-$DEVICE.rules"; }; }
+git() {
+    echo "git $*" >> $Q/calls
+    case "$1" in rev-parse) echo ${GIT_HEAD:-$FIREBREAK_COMMIT};; status) echo "$GIT_DIRTY";; esac
+    [ "$1" != clone ] || { mkdir -p "$3/contrib"; echo rule > "$3/contrib/73-$DEVICE.rules"; }
+}
 curl() {
     echo "curl $*" >> $Q/calls
     case "$*" in
@@ -87,7 +91,15 @@ run step_firebreak
 [ $RC = 0 ] && called "git clone $FIREBREAK_URL" && called "sudo groupadd -r -f plugdev" && ! called usermod
 ok_ $? "at the PC: cloned, rules installed with their group made first, no group membership asked"
 cp $FIREBREAK/contrib/73-$DEVICE.rules $UDEV_RULES; mkdir -p $FIREBREAK/.git
-run step_firebreak; [ $RC = 0 ] && called "git pull" && ! called sudo; ok_ $? "again: updated, no sudo"
+run step_firebreak; [ $RC = 0 ] && called "git fetch $FIREBREAK_URL $FIREBREAK_COMMIT" && called "git checkout -q --detach $FIREBREAK_COMMIT" && ! called sudo; ok_ $? "again: the pinned commit, no sudo"
+GIT_HEAD=0123 run step_firebreak; [ $RC = 1 ] && ! called "uv sync"; ok_ $? "another commit than the pinned one: nothing of it is run"
+GIT_DIRTY=" M firebreak/laser.py" run step_firebreak; [ $RC = 1 ] && ! called "uv sync" && said "firebreak/laser.py"; ok_ $? "files changed in it: nothing of it is run, and which"
+[[ $FIREBREAK_COMMIT =~ ^[0-9a-f]{40}$ ]]; ok_ $? "the pin is a whole commit"
+# uv's installer
+cp $Q/served $Q/served.ok; echo "touch $Q/uv-ran" > $Q/served; run uv_install; [ $RC = 1 ] && [ ! -e $Q/uv-ran ] && said "not the pinned file"; ok_ $? "uv: another installer than the pinned one is not run"
+( UV_SHA256=$(sum $Q/served); run uv_install; [ $RC = 0 ] && [ -e $Q/uv-ran ] ); ok_ $? "uv: the pinned one is"
+rm -f $Q/uv-ran; ( UV_SHA256=$(sum $Q/served); CURL_EXIT=18; run uv_install; [ $RC = 1 ] && [ ! -e $Q/uv-ran ] ); ok_ $? "uv: one that broke off is not run"
+mv $Q/served.ok $Q/served
 SSH_CONNECTION=x; run step_firebreak; [ $RC = 1 ] && called "usermod -aG plugdev" && called "adb kill-server" && said "next login"; ok_ $? "over ssh, not in plugdev: added, adb's server ended, and stops for the new login"
 id() { echo "me plugdev"; }; run step_firebreak; [ $RC = 0 ] && ! called usermod; ok_ $? "over ssh, in plugdev: goes on"
 SSH_CONNECTION=; unset -f id

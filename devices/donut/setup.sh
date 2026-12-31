@@ -7,8 +7,6 @@ XDA=https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-201
 FTVDB=https://ftvdb.com/echo/firmware/com.amazon.donut.android.os/f7cd5f3b6d6bfa59e5ba6a6779285c34-13222529668-fire-os-6574-1-ns65741-8138-2026-08-31/
 # a replug alone may start Fire OS, not TWRP (PR #142): Volume up held while the power goes in starts the recovery
 TWRP_HINT="Nothing yet? Unplug the Echo's power, then hold only Volume up (+) while plugging it back in: that starts TWRP."
-NDK=toolchain/android-ndk-r21e
-NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
 
 STEPS="
 tools|Tools on this PC
@@ -50,12 +48,7 @@ step_files() {
         need+=($FW/$FIRMWARE_FILE $FIRMWARE_SHA256 "Fire OS $FIRMWARE_ID: $FTVDB")
     need_files "${need[@]}" || return 1
     [ "$BUILD_MODE" = prebuilt ] && return 0          # nothing to build with
-    if [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]; then ok "Android NDK r21e"; else
-        mkdir -p toolchain
-        need_space $NDK_MB "The Android NDK" || return 1
-        TASK_NOTE="du -h toolchain/ndk.zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o toolchain/ndk.zip $NDK_URL &&
-            task "Unpacking the NDK" unzip -q -o toolchain/ndk.zip -d toolchain && rm -f toolchain/ndk.zip || return 1
-    fi
+    ndk_get || return 1
     kernel_tools
 }
 

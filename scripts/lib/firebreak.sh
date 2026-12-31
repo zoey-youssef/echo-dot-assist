@@ -27,9 +27,13 @@
 SHORT=${SHORT:-Dot} LAYER_MB=${LAYER_MB:-7}
 FIREBREAK=../gamer-firebreak
 FIREBREAK_URL=https://github.com/Gamer92000/gamer-firebreak
+# It writes to the Echo, so it is one commit, not whatever its main branch has that day.  To take a newer one: read what
+# changed (its CHANGELOG.md), then put its full hash here
+FIREBREAK_COMMIT=7f1a4395579b7ef6089943f17ffb10eaca4fb17e       # 2026-12-31
+# uv's installer of one release, which carries that release's checksums; its own as GitHub lists it (uv-installer.sh)
+UV_URL=https://astral.sh/uv/0.14.0/install.sh
+UV_SHA256=1cf969be5fcc047c827961e3d01261692caa370a456a3c422cdb1e8baed247f3
 FIREBREAK_BACKUPS=${XDG_DATA_HOME:-$HOME/.local/share}/firebreak-backups
-NDK=toolchain/android-ndk-r21e
-NDK_URL=https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
 UNLOCK_LAYER=$OUT/unlock.layer         # the SHA-256 of the layer an unlock was started with, until it is through
 UDEV_RULES=/etc/udev/rules.d/73-$DEVICE.rules
 WIFI_WAIT=900                        # seconds for the Wi-Fi from a phone: the app, a mistyped password, once more
@@ -76,6 +80,15 @@ unlock_elsewhere() {
 }
 echo_ip() { ashell ifconfig $WLAN 2> /dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p'; }
 
+# uv_install: only the pinned installer is run
+uv_install() {
+    local f r=1; f=$(mktemp) || return 1
+    if curl -LsSf -o "$f" $UV_URL; then
+        if _good "$f" $UV_SHA256; then sh "$f"; r=$?; else echo "uv's installer is not the pinned file: not run"; fi
+    fi
+    rm -f "$f"; return $r
+}
+
 step_tools() {
     local m
     [ -f $OUT/setup.build ] || layer_from prebuilt          # --restart took the last Dot's choice away
@@ -99,7 +112,7 @@ step_tools() {
     if command -v uv > /dev/null; then ok "uv"; else
         info "uv runs gamer-firebreak (in a Python environment of its own)."
         ask "Install uv (astral.sh's installer, into ~/.local/bin)?" || return 1
-        task "Installing uv" sh -c 'f=$(mktemp) && curl -LsSf -o "$f" https://astral.sh/uv/install.sh && sh "$f"; r=$?; rm -f "$f"; exit $r' || return 1
+        task "Installing uv" uv_install || return 1
         export PATH="$HOME/.local/bin:$PATH"
         [ -n "$DRY" ] || command -v uv > /dev/null || { fail "uv was installed, but not into ~/.local/bin: open a new terminal and run this again"; return 1; }
     fi
@@ -113,16 +126,25 @@ step_tools() {
     space_ahead 50   # the layer and gamer-firebreak's checkout; what that downloads and backs up goes to your home folder
 }
 
+# firebreak_pin, in its checkout: the files are FIREBREAK_COMMIT's, all of them, and nothing else
+firebreak_pin() {
+    local rest
+    git checkout -q --detach $FIREBREAK_COMMIT && [ "$(git rev-parse HEAD)" = $FIREBREAK_COMMIT ] || return 1
+    rest=$(git status --porcelain) && [ -z "$rest" ] || { echo "not the commit's own files:"; echo "$rest"; return 1; }
+}
+
 # gamer-firebreak's own checkout beside this one, and access to the Dot's USB modes, as its guide says (docs/<codename>.md
 # "Prepare the host").  The rules' uaccess is enough for whoever sits at the PC; over ssh their group plugdev counts,
 # from the next login on.
 step_firebreak() {
     port_there && { ok "not needed: the port is on the $SHORT already"; return 0; }
     if [ -d $FIREBREAK/.git ]; then
-        task "Updating gamer-firebreak" in_dir $FIREBREAK git pull --ff-only || return 1
+        task "Fetching gamer-firebreak" in_dir $FIREBREAK git fetch $FIREBREAK_URL $FIREBREAK_COMMIT || return 1
     else
         task "Cloning gamer-firebreak" git clone $FIREBREAK_URL $FIREBREAK || return 1
     fi
+    task "Taking gamer-firebreak's pinned commit" in_dir $FIREBREAK firebreak_pin || {
+        info "Nothing of it was run. Changes of your own in $FIREBREAK? Move that folder away, then try again."; return 1; }
     task "Syncing gamer-firebreak (uv sync)" in_dir $FIREBREAK uv sync || return 1
     if cmp -s $FIREBREAK/contrib/73-$DEVICE.rules $UDEV_RULES; then ok "udev rules installed"; else
         need_sudo "to install gamer-firebreak's udev rules (USB access)" || return 1
@@ -143,12 +165,7 @@ step_firebreak() {
 # A layer of this checkout, changes included: built against the stubs (no firmware to download; the same bytes as against
 # the firmware's libraries), signed with secrets/update.key, whose public half the layer then carries.
 layer_build() {
-    if [ -x $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]; then ok "Android NDK r21e"; else
-        [ -n "$DRY" ] || mkdir -p toolchain
-        need_space $NDK_MB "The Android NDK" || return 1
-        TASK_NOTE="du -h toolchain/ndk.zip | cut -f1" task "Downloading Android NDK r21e (1 GB)" curl -fsSL -o toolchain/ndk.zip $NDK_URL &&
-            task "Unpacking the NDK" unzip -q -o toolchain/ndk.zip -d toolchain && rm -f toolchain/ndk.zip || return 1
-    fi
+    ndk_get || return 1
     kernel_tools || return 1
     # a key from before without its public half, which port-bundle.sh wants: the secret key's last 32 bytes (otatool.py)
     if [ -z "$DRY" ] && [ -f secrets/update.key ] && [ ! -f secrets/update.pub ]; then

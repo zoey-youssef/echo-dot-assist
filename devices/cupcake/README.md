@@ -40,7 +40,7 @@ cable, and these files in `firmware/cupcake/` (git-ignored):
 |---|---|---|
 | `update-kindle-cupcake-NS6575_user_8338_0013323244164.bin` | stock Fire OS 6.5.7.5 for `cupcake`, [FTVDB](https://ftvdb.com/echo/firmware/com.amazon.cupcake.android.os/675ff746519090e1cbd2366a92132d55-13323244164-fire-os-6-5-7-5-ns6575-8338-2026-10-14/) | `6f076e3193bd0431818147fe0f41172d55ed2fa8361f88b90368bdbed6da310b` |
 | `magiskpolicy32` | `lib/armeabi-v7a/libmagiskpolicy.so` of `Magisk-v30.7.apk`, [Magisk v30.7](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) (APK `e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5`); `scripts/setup.sh` fetches it itself | `e5fafc1fa9486950ce9ba476f5723754d260014515ced72b4560238e6c560f3a` |
-| `toolchain/android-ndk-r21e/` | unpack <https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip> into `toolchain/` | – |
+| `toolchain/android-ndk-r21e/` | unpack <https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip> into `toolchain/` | `ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e` (the zip) |
 
 The unlock's own files are the [XDA thread][xda]'s, the root's (`boot-root.zip`, the Echo Dot 3's: its system-as-root
 path fits this firmware) [donut's XDA thread][xda-donut]'s: they say which, kept current with their procedure. Nothing
