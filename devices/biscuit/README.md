@@ -69,7 +69,7 @@ TWRP on adb. **Stop once TWRP is running (white ring)**: the firmware is this pr
 it. Stuck, or the Echo does something the thread does not say? Ask in the thread, with what the Echo did, in your own
 words, and the tool's output or log as it is.
 
-Then flash the pinned firmware into both slots, as on donut (`scripts/setup.sh biscuit`, or
+Then back up the partitions ([docs/BACKUP.md](../../docs/BACKUP.md)) and flash the pinned firmware into both slots, as on donut (`scripts/setup.sh biscuit`, or
 [donut's README](../donut/README.md#1-unlock-flash-stock-firmware-root) by hand), and after it root by hand:
 `boot-root.zip` installed from TWRP as the thread says, after every stock firmware flash, until Fire OS has started with
 root adb (`adb shell id -u` says 0); the setup waits for Enter and checks.

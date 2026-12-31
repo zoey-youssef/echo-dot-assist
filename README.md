@@ -156,6 +156,10 @@ Echo, so it asks for a typed `yes` first.
   over for it (`--restart` does the same without asking). `--preset hassmic-settings.conf` gives it the settings
   exported from another.
 - `--dry-run` shows every command without running one; `--from <step>` skips ahead.
+- **A backup first** (Echo 2, Echo Dot 2 and 3, Echo Input): every partition but `userdata` and `cache` is copied to
+  `backups/` and checked. No step after the unlock wipes or writes the Echo without a copy that is this very
+  Echo's, skipped steps and `--from` included. It is the Echo as it was at that moment, after the unlock: [what is in it, putting a partition
+  back](docs/BACKUP.md).
 - **Back up `secrets/update.key`**, made by the setup: it signs your updates and opens adb over Wi-Fi without Home
   Assistant.
 

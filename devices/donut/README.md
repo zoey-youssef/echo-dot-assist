@@ -107,6 +107,8 @@ unlock is only ever run that way, never from an installer or a script, so this p
 after it. Stuck, or the Echo does something the thread does not say? Ask in the thread, with what the Echo did, in your
 own words, and the tool's output or log as it is.
 
+Back up the partitions first, as the setup does before its wipe ([docs/BACKUP.md](../../docs/BACKUP.md#by-hand)).
+
 Flash the firmware into both A/B slots:
 
 ```sh

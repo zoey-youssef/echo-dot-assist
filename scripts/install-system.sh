@@ -20,6 +20,13 @@ cd "$(dirname "$0")/.."
 [ "$INSTALL" != cannoli-ubi ] || die "The $MODEL_NAME uses a UBI/SquashFS firmware image, rooted by gamer-firebreak with this port's layer: see devices/$DEVICE/README.md. This ext4 installer cannot install or uninstall it."
 . scripts/lib/build.sh
 [ "$INSTALL" = boot ] && exec sh scripts/install-boot.sh "$@"         # checkers: no A/B, the policy in boot.img
+# by hand there is no gate, as the guided setup has (scripts/lib/backup.sh): only said
+if grep -q '^BACKUP=1' $DDIR/setup.sh 2>/dev/null; then
+    CID=$(adb shell cat /sys/class/block/mmcblk0/device/cid 2>/dev/null < /dev/null | tr -cd '0-9a-f')
+    ls backups/*-"${CID:-none}"-*/VERIFIED > /dev/null 2>&1 ||
+        printf '%s\n' "note: no backup of this Echo's partitions is in backups/. This writes its system partition." \
+            "      To make one first: docs/BACKUP.md"
+fi
 case "$INSTALL" in twrp-ab|running) ;; *) die "$DEVICE installs with INSTALL=$INSTALL, which this script does not do ($DDIR/README.md)";; esac
 SPF=${SEPOLICY_FILE:-/sepolicy}         # where the SELinux policy lives (the Dots: the system partition's root)
 MNT=/mnt/hm_system

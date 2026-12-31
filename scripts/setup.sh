@@ -225,7 +225,8 @@ for ((i = 1; i <= n; i++)); do
     header $i $n "${STEP_LIST[@]}"
     [ -n "$DRY" ] && info "dry run: nothing is run"
     while :; do
-        if step_$id; then done_ids $id; break; fi
+        # a step that writes to the Echo only with its backup, whatever was skipped before it (scripts/lib/backup.sh)
+        if backup_before $id && step_$id; then done_ids $id; break; fi
         printf '\n  %sEnter%s try again  %ss%s skip this step  %sq%s quit ' "$B" "$N" "$B" "$N" "$B" "$N"
         read -r a < /dev/tty || exit 1
         case $a in

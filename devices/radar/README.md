@@ -75,7 +75,7 @@ is only ever run that way, never from an installer or a script, so this page doe
 the Echo does something the thread does not say? Ask in the thread, with what the Echo did, in your own words, and the
 tool's output or log as it is.
 
-Then, as on donut: wipe, flash the firmware, `adb reboot recovery` (TWRP makes the slot it flashed active, so the second
+Then, as on donut: back up the partitions ([docs/BACKUP.md](../../docs/BACKUP.md)), wipe, flash the firmware, `adb reboot recovery` (TWRP makes the slot it flashed active, so the second
 install lands in the other one; do not switch back with `bcbtool`, or it goes into the same slot again), flash again
 (`scripts/setup.sh radar` does that; by hand: [donut's README](../donut/README.md#1-unlock-flash-stock-firmware-root)).
 Then root by hand: `boot-root.zip` installed from TWRP as the thread says, until Fire OS has started with root adb

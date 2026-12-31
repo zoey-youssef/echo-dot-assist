@@ -597,6 +597,8 @@ wipe_data() {
 # wipe_twrp (the wipe, read back from /data/app) is install-boot.sh's too, for the uninstall: scripts/lib/twrp.sh.
 # Run through task, in a process of its own.
 . scripts/lib/twrp.sh
+# backup_partitions, backup_before: no step writes to the Echo without a checked copy of its partitions here.
+. scripts/lib/backup.sh
 
 # kernel_tools: what Wi-Fi motion's kernel module is built with (make kernel-tools: the model's kernel sources and the
 # compiler Amazon used), so that the build has it as CI's does.  Without them `make` quietly leaves the module out, and

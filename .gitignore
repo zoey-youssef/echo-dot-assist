@@ -17,6 +17,8 @@ boot-root/
 *.zip
 *.core
 secrets/
+# an Echo's partitions (scripts/lib/backup.sh): Amazon's firmware, that Echo's IDs and keys
+backups/
 # copy of a third-party forum post
 xda_post.md
 __pycache__/

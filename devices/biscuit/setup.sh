@@ -22,6 +22,7 @@ build|Build
 network|Lock down, join Wi-Fi
 install|Install
 "
+BACKUP=1                                    # scripts/lib/backup.sh: no write without a checked copy
 ROOTED_SKIP="udev usb unlock flash root"     # done on an Echo that is rooted already (scripts/setup.sh asks)
 NOTES=(
     "adb over Wi-Fi is closed: scripts/adb-wifi.sh <echo-ip> (or debug access on the settings page, http://<echo-ip>:28931/) opens it for 30 min."
@@ -78,9 +79,11 @@ step_flash() {
     local s0 s1 s2
     wait_adb recovery || return 1
     twrp_check || return 1
+    backup_partitions || return 1        # nothing is wiped without a checked copy
     task "Wiping cache and data" adb shell 'twrp wipe cache && twrp wipe data' || return 1
     task "Copying the firmware to the Echo" adb push $FW/$FIRMWARE_FILE /sdcard/update.zip || return 1
     [ -n "$DRY" ] || s0=$(slot)
+    backup_writing || return 1           # scripts/lib/backup.sh: the first write to what is in the backup
     task "Flashing the first slot" adb shell twrp install /sdcard/update.zip || return 1
     # TWRP makes the slot it flashed the active one (radar setup log 2026-10-10: get_active said b right after flashing
     # B, and switching back to a by hand put the second install into B again).  Switch only if it did not.

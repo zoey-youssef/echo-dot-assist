@@ -464,7 +464,9 @@ stops and names the sysctl, which the setup's `qemu_arm` asks to set).
 - `stubs/*.syms`: what our binaries need of each stock library (`tools/mkstubs.sh`), for `make STUBS=1` / CI.
 - `README.md` (model facts + install steps by hand) and `setup.sh` (same steps for the guided `scripts/setup.sh`:
   `STEPS` list + `step_<id>` functions using `scripts/lib/setup.sh`; `--dry-run` walks them without running). Keep
-  the two in step.  The unlock and boot-root are never run, installed, wrapped or retold by either: they are
+  the two in step.  With `BACKUP=1` (radar, donut, biscuit, cupcake) no step writes without a finished backup of that
+  very Echo, by its eMMC's cid (`scripts/lib/backup.sh`: `backup_partitions` in `step_flash` and `backup_writing` (the mark WRITTEN) right before its first write, `backup_before` in
+  `scripts/setup.sh`'s loop; `scripts/restore-partition.sh`; docs/BACKUP.md; `make unit-setup_backup`).  The unlock and boot-root are never run, installed, wrapped or retold by either: they are
   R0rt1z2's, who asks that they are only run by hand as his XDA thread says (kamakiri-donut v1.1.0's LICENSE);
   `step_unlock` names the thread (`unlock_thread`), waits for Enter and checks for TWRP on adb (`twrp_or_unlocked`),
   `step_root` the same for boot-root (`root_thread`, root adb); the README links the thread.  No file of the threads

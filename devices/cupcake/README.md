@@ -69,6 +69,8 @@ adb. **Stop once TWRP is running**: the firmware below is this project's step, a
 the Echo does something the thread does not say? Ask in the thread, with what the Echo did, in your own words, and the
 tool's output or log as it is.
 
+Back up the partitions first, as the setup does before its wipe ([docs/BACKUP.md](../../docs/BACKUP.md#by-hand)).
+
 Flash the firmware into both A/B slots, as on donut (TWRP makes the slot it flashed the active one; do not switch it
 back by hand):
 
