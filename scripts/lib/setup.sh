@@ -432,6 +432,7 @@ build_mode() {
     if [ -n "$WINDOWS" ]; then
         build_mode_set prebuilt
         if t=$(prebuilt_tag); then ok "GitHub has a release build $(prebuilt_of $t)"; return 0; fi
+        own_releases || { fail "this fork publishes no builds, and on Windows nothing can be built: use Linux ($DDIR/README.md)"; [ -n "$DRY" ]; return; }
         fail "no release build of this commit on GitHub, and on Windows nothing can be built"
         info "CI publishes one a few minutes after a push: then git checkout main && git pull. Or git checkout the newest release tag (git tag -l 'v*')."
         info "Changed files count too: git status has to show none."
@@ -448,7 +449,7 @@ build_mode() {
         # RAM disk (issue #132): the newest release is offered first, by its tag (checked out by hand: this script is
         # read as it runs), where it has this model's bundle (a model newer than it has none).  A ranged GET, not HEAD:
         # the download's redirect is signed for GET
-        if [ -n "$TTY" ] && _clean && t=$(git tag -l 'v*' --sort=-creatordate | head -1) && [ -n "$t" ] &&
+        if [ -n "$TTY" ] && own_releases && _clean && t=$(git tag -l 'v*' --sort=-creatordate | head -1) && [ -n "$t" ] &&
             curl -fsL --max-time 20 -r 0-0 -o /dev/null \
                 "https://github.com/$UPDATE_REPO/releases/download/$t/hassmic-$DEVICE.bundle" 2>/dev/null; then
             info "no release build of this commit on GitHub (not published yet: CI takes a few minutes after a push)"

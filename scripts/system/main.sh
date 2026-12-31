@@ -947,7 +947,8 @@ netwatch() {
 # (keys/release.pub, in every build: the online updates hassmic downloads once the owner switches them on in Home
 # Assistant, update.c).  The release key of the copy that runs wins over the factory copy's: both are root's, written
 # from bundles that verified, and so a new release key can come with an update signed by the old one.
-release_pub() { for k in $D/release.pub $SYS/release.pub; do [ -s $k ] && { echo $k; return; }; done; }
+# A copy that runs without one has none (a fork without a key of its own): the factory copy's may be upstream's still.
+release_pub() { [ ! -s $D/release.pub ] || echo $D/release.pub; }
 # A third key (issue #175): the one the settings page's "Sources" named for updates from a server of the owner's, or
 # hassmic's own where the owner chose no signature check there (src/hassmic/sources.c).  hassmic asks for it in
 # state/update-key (its 32 bytes, or an empty file to take it away), only once an approved browser asked for it and

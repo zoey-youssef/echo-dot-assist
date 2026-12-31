@@ -246,7 +246,8 @@ jobs:
           d=${{ matrix.device }}
           if [ "$(. devices/$d/device.conf; echo "${LAYER:-}")" = 1 ]; then
               . scripts/lib/device.sh; release_load
-              scripts/overlay.py pack build/$d/hassmic.bundle build/$d/overlay.zip "$RELEASE_PUB"
+              # (a fork without a key of its own, RELEASE_FILE empty: the throwaway one, and nothing is published)
+              scripts/overlay.py pack build/$d/hassmic.bundle build/$d/overlay.zip "${RELEASE_FILE:-secrets/throwaway.pub}"
               sha256sum build/$d/overlay.zip | cut -d' ' -f1 > build/$d.overlay-sha256
           fi
       # what the bundle holds apart from its version: the release job publishes a beta only when it changed

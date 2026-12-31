@@ -15,6 +15,10 @@ hour: half an hour to install the tools, the rest mostly waiting.
 > [issue #67](https://github.com/Gamer92000/echo-dot-assist/issues/67), whether it worked or not: that is how this
 > page gets better.
 
+> [!IMPORTANT]
+> This copy of the project is a fork that publishes no ready builds yet, and nothing can be built on Windows. The setup
+> stops at its build step here: use a Linux PC with it.
+
 ## 1. Check your Echo
 
 Turn the Echo over: its **model number** is printed on the underside (the Echo Dot 2nd gen, 2016, is **RS03QR**).
@@ -100,7 +104,7 @@ Press the Windows key, type `Git Bash`, press Enter. A black window opens. **Pas
 **Shift+Insert**, or right-click and "Paste" (Ctrl+V does not work there). Paste these two lines and press Enter:
 
 ```sh
-git clone https://github.com/Gamer92000/echo-dot-assist.git
+git clone https://github.com/zoey-youssef/echo-dot-assist.git
 cd echo-dot-assist
 ```
 

@@ -209,7 +209,7 @@ static void handed_late(void)
 
 static const char *pub_path(void) { const char *e = getenv("HASSMIC_UPDATE_PUB"); return e ? e : "/system/hassmic/update.pub"; }
 /* main.sh names the release key of the copy that runs (an update may bring a new one), else the factory copy's */
-static const char *release_pub_path(void) { const char *e = getenv("HASSMIC_RELEASE_PUB"); return e && *e ? e : "/system/hassmic/release.pub"; }
+static const char *release_pub_path(void) { const char *e = getenv("HASSMIC_RELEASE_PUB"); return e ? e : "/system/hassmic/release.pub"; }     /* (empty: main.sh found none for this copy) */
 static const char *state_dir(void) { const char *e = getenv("HASSMIC_STATE"); return e ? e : "/data/local/hassmic/state"; }
 
 static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
@@ -484,7 +484,7 @@ int ota_handoff(const uint8_t *b, size_t len, const uint8_t sig[64], const uint8
     /* the release key, or the key the owner's Sources named (root checks against the same: main.sh ota_watch) */
     if (rel && !crypto_eddsa_check(sig, pk, b, len)) goto check;
     if (own && !ed_key_weak(own) && !crypto_eddsa_check(sig, own, b, len)) { by = "the key of Sources (settings page)"; goto check; }
-    if (!rel && !own) snprintf(res, cap, "FAILED no release key on this device (%s): an update with it pushed or installed first", release_pub_path());
+    if (!rel && !own) snprintf(res, cap, "FAILED this build has no release key, so nothing downloaded is installed: update from your PC (scripts/ota-push.sh)");
     else snprintf(res, cap, "FAILED signature does not verify against the release key%s", own ? " nor the key of Sources (settings page)" : "");
     return -1;
 check:

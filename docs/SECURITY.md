@@ -1050,6 +1050,13 @@ Installed only when signed with your `secrets/update.key` (pushed from your PC) 
 the signature, with the tool and keys from the system partition or the installed copy, before anything is unpacked.
 Your key also opens adb over Wi-Fi; the release key does not.
 
+This tree is a fork. Its Echos look for updates in the fork's repository, never in the project it comes from, whose
+builds lack the fork's changes; the settings page refuses that address too. The fork has no release key of its own yet
+(`scripts/fork-release.sh`), and the original project's is put on no Echo: root then takes only what your
+`secrets/update.key` signed, and hassmic installs no download and says why. (A key you name yourself under "Sources",
+below, still counts.) An Echo that ran the original project's build loses its release key with the first install from
+here.
+
 **Sources** (issue #175: the settings page's "Where software comes from"). Online updates may come from another server
 than GitHub, set from an approved browser; that alone trusts no more, since root still checks the release key and
 your update key. For a server of your own you may also name a signing key of yours, or switch the signature check off

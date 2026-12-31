@@ -2,6 +2,11 @@
 
 **Turn an old Amazon Echo into a Home Assistant voice satellite that never talks to Amazon.**
 
+> [!NOTE]
+> **This is a fork** of [Gamer92000/echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist), which the wiki links
+> below lead to. What it changes has not been tried on an Echo, and it publishes no builds. Please report problems with
+> it here, not there.
+
 The Echo keeps what it is good at: Amazon's microphone processing and wake word engine, so it still hears you across
 the room and over its own music. Only Alexa goes. In its place runs `hassmic`, a small daemon that Home Assistant finds
 as an ESPHome device, with no YAML and no add-on.

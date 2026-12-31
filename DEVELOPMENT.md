@@ -422,8 +422,12 @@ in any encoding Monocypher takes): the Makefile refuses each it builds in or pac
 workflows (off in a fork until someone does), protect `main` and `release`, push a commit of your own to `main` (the
 script changes nothing in git; a commit whose tag the fork took from this project is not published again, and a manual
 run never publishes), and put each Echo on a build of the fork once from the PC (`scripts/ota-push.sh` or
-`scripts/setup.sh`): that brings it the fork's key. Back up `secrets/`. A fork without `secrets/fork.conf` builds what
-this project builds, byte for byte, and its Echos take this project's updates. `tests/unit/fork_release_test.sh` runs
+`scripts/setup.sh`): that brings it the fork's key. Back up `secrets/`. This tree is a fork itself, of
+`UPSTREAM_REPO` in `keys/release.conf`, whose builds lack its changes: `make` and the scripts refuse that repository as
+`UPDATE_REPO`, the settings page refuses it as a server. Until `fork-release.sh` was run for it, it has no key and so no
+releases: the guided setup builds on the PC and offers nothing else, and online updates find nothing
+(`make unit-fork_guard`). `keys/release.pub` is upstream's: it goes into no bundle and onto no Echo
+(`scripts/lib/device.sh` `RELEASE_FILE`), and a copy of it is no key of the fork's. `tests/unit/fork_release_test.sh` runs
 the script against a stand-in `gh`.  A fork's releases somewhere other than GitHub (a Forgejo or Gitea, a mirror on a
 LAN without internet), or a plugin index of its own that a build does not name: the settings page's "Where software
 comes from" (`src/hassmic/sources.c`, the wiki's Updates page), per Echo; the `HASSMIC_UPDATE_*` and `HASSMIC_PLUGIN_INDEX`

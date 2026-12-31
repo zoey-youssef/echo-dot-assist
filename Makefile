@@ -49,6 +49,11 @@ UPDATE_REPO := $(strip $(UPDATE_REPO))
 ifneq ($(words $(UPDATE_REPO))$(findstring ",$(UPDATE_REPO))$(findstring ',$(UPDATE_REPO)),1)
 $(error UPDATE_REPO "$(UPDATE_REPO)": owner/name, no quotes or spaces (keys/release.conf, secrets/fork.conf))
 endif
+# (this tree is a fork: never its upstream's builds, keys/release.conf)
+lower = $(shell printf %s '$(1)' | tr A-Z a-z)
+ifeq ($(call lower,$(UPDATE_REPO)),$(call lower,$(UPSTREAM_REPO)))
+$(error UPDATE_REPO "$(UPDATE_REPO)": the project this one is a fork of, whose builds lack its changes (keys/release.conf, secrets/fork.conf))
+endif
 PLUGIN_INDEX := $(strip $(PLUGIN_INDEX))
 ifneq ($(words $(PLUGIN_INDEX))$(filter https://%/,$(PLUGIN_INDEX))$(findstring ",$(PLUGIN_INDEX))$(findstring ',$(PLUGIN_INDEX)),1$(PLUGIN_INDEX))
 $(error PLUGIN_INDEX "$(PLUGIN_INDEX)": an https:// address ending in /, no quotes or spaces (keys/plugins.conf, secrets/fork.conf))
@@ -143,7 +148,7 @@ INSTALL_METHOD := $(shell sed -n 's/^INSTALL=\([a-z0-9-]*\).*/\1/p' devices/$(DE
 # Whether root's netwatch roams between access points (scripts/device/roam.sh): where it stops the model's wifisvc
 # (device.conf WIFI_SERVICE); the settings page lists the switch there only
 WIFI_ROAMING := $(if $(shell sed -n 's/^WIFI_SERVICE=\([a-z]\)/\1/p' devices/$(DEVICE)/device.conf 2>/dev/null),1,0)
-DEFS    := -DVERSION='"$(VERSION)"' -DBUILD='"$(BUILD)"' -DBUILD_TIME='"$(BUILD_TIME)"' -DREPO='"$(UPDATE_REPO)"' \
+DEFS    := -DVERSION='"$(VERSION)"' -DBUILD='"$(BUILD)"' -DBUILD_TIME='"$(BUILD_TIME)"' -DREPO='"$(UPDATE_REPO)"' -DUPSTREAM='"$(UPSTREAM_REPO)"' \
            -DPLUGIN_INDEX='"$(PLUGIN_INDEX)"' -DPLUGINS_PUB='"$(PLUGINS_PUB_HEX)"' -DPLUGINS_PUB2='"$(PLUGINS_PUB2_HEX)"' -DPLUGINS_LEAST_INDEX=$(PLUGINS_LEAST_INDEX)LL \
            -DPLUGINS_LEAST_REVOKED=$(PLUGINS_LEAST_REVOKED)LL -DBUILD_EPOCH=$(BUILD_EPOCH)LL $(if $(RELEASE),-DRELEASE) \
            -DINSTALL_METHOD='"$(INSTALL_METHOD)"' -DWIFI_ROAMING=$(WIFI_ROAMING)
@@ -532,7 +537,7 @@ export HASSMIC_LOG_TOPICS = all
 UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c src/hassmic/net.c src/hassmic/logread.c src/hassmic/noise.c src/third_party/monocypher.c build/libmbedtls-host.a
 # One target per test, so make -j unit runs them side by side (tests/run.py does: most of them wait or compile).
 UNIT_TESTS := hash http ws noise ble_crypto micgain micend wakeauto pausemove afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack settings_index spkgain tz apcountry geo statefile instance ledq micdenoise earsup dha_jwt a2dp_codecs sdpde cvsd msbc scoaudio \
-	sbc web_respond web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_backup setup_fixed setup_space firmware kiosk backlight avahi hasslink stockreset ledc display alexaoff trial \
+	sbc web_respond web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_backup setup_fixed setup_space fork_guard firmware kiosk backlight avahi hasslink stockreset ledc display alexaoff trial \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall web_contrast netio \
 	zb_crypto notice triage esphome_version wiki web_peer_labels
 unit: $(addprefix unit-,$(UNIT_TESTS))
@@ -833,6 +838,12 @@ unit-setup_space:
 # a fork's own releases (scripts/fork-release.sh, keys/release.conf, secrets/fork.conf), against a stand-in gh
 unit-fork_release:
 	bash tests/unit/fork_release_test.sh
+# this tree as a fork: never its upstream's builds or updates (keys/release.conf UPSTREAM_REPO)
+unit-fork_guard:
+	@mkdir -p build
+	cc -O2 -Wall -Isdk -Isrc/include -Isrc/hassmic $(DEFS) tests/unit/sources_fork_test.c src/third_party/monocypher.c -lpthread -o build/sources_fork_test && build/sources_fork_test
+	cc -O2 -Wall -Isdk -Isrc/include -Isrc/hassmic $(DEFS) tests/unit/ota_nokey_test.c src/third_party/monocypher.c -lpthread -o build/ota_nokey_test && build/ota_nokey_test
+	bash tests/unit/fork_guard_test.sh
 # which firmware hassmic goes onto (device.sh firmware_ok, device_check_firmware; setup's firmware_accept), PR #98
 unit-firmware:
 	bash tests/unit/firmware_test.sh

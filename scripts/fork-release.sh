@@ -16,7 +16,7 @@ set -e
 cd "$(dirname "$0")/.."
 die() { echo "$*" >&2; exit 1; }
 . keys/release.conf
-UPSTREAM=$UPDATE_REPO
+UPSTREAM=$UPSTREAM_REPO
 lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 b64() { base64 < "$1" | tr -d '\n'; }               # no -w0: macOS's base64 has none
 hex() { od -An -tx1 -v "$1" | tr -d ' \n'; }
@@ -57,7 +57,7 @@ if [ "$1" = ci ]; then
             index=$(printf '%s\nPLUGINS_PUB2=secrets/plugins2.pub\nPLUGINS_PUB2_WITH=%s' "$index" "$(hex secrets/plugins.pub)")
         fi
     fi
-    if [ -z "$RELEASE_PUBLIC_KEY" ] && [ -z "$index" ]; then echo "no RELEASE_PUBLIC_KEY: this project's repository and key ($UPSTREAM)"; exit 0; fi
+    if [ -z "$RELEASE_PUBLIC_KEY" ] && [ -z "$index" ]; then echo "no RELEASE_PUBLIC_KEY: keys/release.conf's repository and key ($UPDATE_REPO)"; exit 0; fi
     repo=
     if [ -n "$RELEASE_PUBLIC_KEY" ]; then
         [ -n "$GITHUB_REPOSITORY" ] || die "ci: no GITHUB_REPOSITORY"

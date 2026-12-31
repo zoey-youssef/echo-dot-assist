@@ -133,6 +133,10 @@ def release_pub():
                     named = found[1]
     if named is None or not os.path.isfile(os.path.join(ROOT, named)):
         die("no RELEASE_PUB in keys/release.conf: the release key's public half")
+    if slurp(os.path.join(ROOT, named)) == slurp(os.path.join(ROOT, "keys/release.pub")):
+        # as device.sh RELEASE_FILE: a Dot with it as its update key would take the builds this tree is a fork of
+        die("this fork has no release key of its own (scripts/fork-release.sh), and upstream's goes into no layer: "
+            "sign the bundle with secrets/update.key (scripts/port-bundle.sh) or name a key")
     return os.path.join(ROOT, named)
 
 

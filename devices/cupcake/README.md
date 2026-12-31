@@ -93,7 +93,7 @@ Wi-Fi, and `adb shell` is root.
 
 ### 2. Unpack the firmware and build
 
-With `PREBUILT=1` (a commit CI built) only magiskpolicy needs fetching.
+This fork publishes no builds (`PREBUILT=1` is refused), so all of it is built here.
 
 ```sh
 unzip firmware/cupcake/update-kindle-*.bin payload.bin -d firmware/cupcake/

@@ -70,7 +70,7 @@ print(max(before, key=lambda r: r["created_at"])["tag_name"])' "$_e" 2>/dev/null
 # builds nothing, no release to take).  Fails for a tree with changes, a commit not pushed, CI not done yet with a
 # change to the Echo's files, or no git checkout.
 prebuilt_tag() {
-    _clean || return 1
+    own_releases && _clean || return 1
     _h=$(_head) _v=$(_vhead)
     for _t in v$_v-beta v$_v; do
         [ "$(_gh_tag $_t)" = "$_h" ] && { echo "$_t"; return 0; }
@@ -90,7 +90,7 @@ prebuilt_of() {
 
 # prebuilt_current: $OUT holds the release of HEAD already
 prebuilt_current() {
-    [ -f $OUT/PREBUILT ] && _clean && [ "$(sed -n '1s/^[^ ]* \([^ ]*\) .*/\1/p' $OUT/PREBUILT)" = "$(_head)" ]
+    own_releases && [ -f $OUT/PREBUILT ] && _clean && [ "$(sed -n '1s/^[^ ]* \([^ ]*\) .*/\1/p' $OUT/PREBUILT)" = "$(_head)" ]
 }
 
 # prebuilt_clear: a release's files out of $OUT (before a build here)
@@ -103,6 +103,7 @@ prebuilt_clear() {
 # prebuilt_fetch TAG: download the release's bundle for this model, verify it, put its binaries into $OUT.  The scripts
 # and device.conf in it are this checkout's own (same commit): those stay where they are.
 prebuilt_fetch() {
+    own_releases || { echo "no release of this fork's own to take (keys/release.conf)" >&2; return 1; }
     _d=$OUT/.prebuilt.$$ _b=hassmic-$DEVICE.bundle
     rm -rf $_d; mkdir -p $_d
     for _f in $_b $_b.sig; do

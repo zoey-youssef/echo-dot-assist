@@ -28,9 +28,9 @@ def die(msg):
 def project_repo():
     with open(os.path.join(TOP, "keys", "release.conf")) as f:
         for line in f:
-            if line.startswith("UPDATE_REPO="):
+            if line.startswith("UPSTREAM_REPO="):      # this tree is a fork: NOTICE names what it is a fork of
                 return line.split("=", 1)[1].strip()
-    die("keys/release.conf names no UPDATE_REPO")
+    die("keys/release.conf names no UPSTREAM_REPO")
 
 
 def parts(lines):

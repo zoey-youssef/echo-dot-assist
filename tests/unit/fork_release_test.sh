@@ -5,7 +5,7 @@
 # Never this checkout's secrets/ (the maintainer's release key may be there): a tree of links, its own secrets/.
 cd "$(dirname "$0")/../.."; ROOT=$PWD; Q=$(mktemp -d); trap 'rm -rf "$Q"' EXIT; fail=0
 ok_() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
-UP=$(sed -n 's/^UPDATE_REPO=//p' keys/release.conf)
+UP=$(sed -n 's/^UPDATE_REPO=//p' keys/release.conf) UPSTREAM=$(sed -n 's/^UPSTREAM_REPO=//p' keys/release.conf)
 mkdir -p $Q/r $Q/bin
 for e in "$ROOT"/*; do case ${e##*/} in secrets|build) ;; *) ln -s "$e" $Q/r/;; esac; done
 cd $Q/r
@@ -169,7 +169,7 @@ EOF
 chmod +x $Q/bin/gh; export PATH=$Q/bin:$PATH
 setup() { rm -f $Q/gh.log; sh scripts/fork-release.sh "$@" 2>&1; }
 writes() { grep -qs -e '-X PUT' -e '-X POST' -e 'secret set' -e 'variable set' $Q/gh.log; }
-for a in "$UP" "$(echo "$UP" | tr a-z A-Z)" a/b/c x 'me/re po' me/; do
+for a in "$UPSTREAM" "$(echo "$UPSTREAM" | tr a-z A-Z)" a/b/c x 'me/re po' me/; do
     setup "$a" | grep -q . && [ ! -e $Q/gh.log ] && [ ! -e secrets ]; ok_ $? "refused before GitHub: '$a'"
 done
 mkdir secrets; touch secrets/release.key
@@ -180,7 +180,7 @@ echo '# nothing' > secrets/fork.conf
 setup me/fork | grep -q "is 's;" && [ ! -e $Q/gh.log ]; ok_ $? "a fork.conf without UPDATE_REPO: named as such, not as $UP's"
 rm -rf secrets
 GH_PERM=WRITE setup me/fork | grep -q 'admin rights' && [ ! -e secrets ]; ok_ $? "not an admin of the fork: refused, no key made"
-GH_NAME=$UP setup old/name | grep -q 'this project itself' && [ ! -e secrets ] && ! writes
+GH_NAME=$UPSTREAM setup old/name | grep -q 'this project itself' && [ ! -e secrets ] && ! writes
 ok_ $? "a name GitHub redirects to this project: refused, no key made, nothing sent"
 # GitHub's side looked at first: refused there, nothing written here or there
 GH_ENV=all setup me/fork | grep -q 'admits every branch' && [ ! -e secrets ] && ! writes

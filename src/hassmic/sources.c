@@ -48,7 +48,10 @@
 
 /* as update.c: the Makefile passes it (keys/release.conf, a fork's secrets/fork.conf) */
 #ifndef REPO
-#define REPO "Gamer92000/echo-dot-assist"
+#define REPO "zoey-youssef/echo-dot-assist"
+#endif
+#ifndef UPSTREAM
+#define UPSTREAM "Gamer92000/echo-dot-assist"       /* what this is a fork of: its builds would undo the fork's changes */
 #endif
 
 static const char *const which_name[SRC_N] = { "updates", "plugins" };
@@ -91,7 +94,7 @@ static size_t url_scheme(const char *u)
 
 /* the owner's repository URL, "https://host[/prefix]/<owner>/<repo>", into the API's and the downloads' bases.
  * github.com's API is api.github.com/repos/<owner>/<repo>; Forgejo's and Gitea's <root>/api/v1/repos/<owner>/<repo>
- * (root: the server and any path it is served under).  0, or -1 where it is no repository's address */
+ * (root: the server and any path it is served under).  0, or -1 where it is no repository's address, -2: upstream's */
 static int repo_urls(const char *u, char *api, size_t acap, char *dl, size_t dcap)
 {
     char b[SRC_URL_MAX + 1], *slash, *repo, *owner; size_t k = url_scheme(u), n;
@@ -105,6 +108,9 @@ static int repo_urls(const char *u, char *api, size_t acap, char *dl, size_t dca
     if (!*owner || !*repo || !strcmp(repo, ".") || !strcmp(repo, "..") || !strcmp(owner, ".") || !strcmp(owner, "..")) return -1;
     /* b is now the root: "https://host" or "https://host/prefix" */
     int gh = !strcasecmp(b + k, "github.com") || !strcasecmp(b + k, "www.github.com");
+    size_t ol = strlen(owner), rl = strlen(repo);
+    if (rl > 4 && !strcasecmp(repo + rl - 4, ".git")) rl -= 4;
+    if (gh && strlen(UPSTREAM) == ol + 1 + rl && !strncasecmp(UPSTREAM, owner, ol) && !strncasecmp(&UPSTREAM[ol + 1], repo, rl)) return -2;
     if (api) {
         if (gh) snprintf(api, acap, "https://api.github.com/repos/%s/%s", owner, repo);
         else snprintf(api, acap, "%s/api/v1/repos/%s/%s", b, owner, repo);
@@ -126,7 +132,9 @@ static int url_take(int which, const char *in, char *out, size_t cap, char *err,
     if (!url_scheme(v)) { snprintf(err, ecap, "%s: not an http:// or https:// address (no spaces, quotes, ?, # or @: no user or password)", which_name[which]); return -1; }
     if (which == SRC_UPDATES) {
         while (n && v[n - 1] == '/') v[--n] = 0;
-        if (repo_urls(v, NULL, 0, NULL, 0)) { snprintf(err, ecap, "updates: give the repository's address, https://<server>/<owner>/<repository>"); return -1; }
+        int r = repo_urls(v, NULL, 0, NULL, 0);
+        if (r == -2) { snprintf(err, ecap, "updates: " UPSTREAM " is what this build is a fork of; its builds lack the fork's changes"); return -1; }
+        if (r) { snprintf(err, ecap, "updates: give the repository's address, https://<server>/<owner>/<repository>"); return -1; }
         if (!strcasecmp(v, sources_default(SRC_UPDATES))) { out[0] = 0; return 0; }
     } else {
         if (v[n - 1] != '/') { v[n++] = '/'; v[n] = 0; }

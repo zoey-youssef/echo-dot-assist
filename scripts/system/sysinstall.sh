@@ -278,6 +278,9 @@ if [ "$SRC" != $H ]; then
         [ -e "$f" ] && ! cmp -s "$f" "$SRC/${f##*/}" && rm -f "$f"
     done
 fi
+# A build without a release key leaves none behind either: this fork has none yet, and an Echo that had upstream's build
+# before would go on taking upstream's updates
+[ "$SRC" = $H ] || [ -e "$SRC/release.pub" ] || rm -f $H/release.pub
 stock_apps "$(. "$SRC/device.conf" 2>/dev/null && echo "$STOCK_APPS_OUT")"
 if [ "$MODE" = install ]; then
     for f in $H/*; do

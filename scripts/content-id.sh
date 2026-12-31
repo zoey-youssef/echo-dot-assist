@@ -22,6 +22,7 @@ make -s DEVICE=$DEVICE RELEASE=1 OUT=$N VERSION=0 BUILD=0 BUILD_TIME=0 BUILD_EPO
 python3 scripts/otatool.py keygen $N/throwaway.key $N/throwaway.pub > /dev/null
 BUNDLE_FROM=$N scripts/bundle.sh $N/throwaway.key 0 > /dev/null
 if [ "${LAYER:-}" = 1 ]; then
+    # (hashed only, never on an Echo: RELEASE_PUB also where the fork has no key of its own, the same every time)
     scripts/overlay.py pack $N/hassmic.bundle $N/overlay.zip "$RELEASE_PUB" > /dev/null
     sha256sum $N/overlay.zip | cut -d' ' -f1
 else

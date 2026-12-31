@@ -4,7 +4,7 @@
 # Needs that model's binaries in build/<codename>/ first: `make all`, or a release's (scripts/lib/build.sh).
 # RELEASE_PUB rides along as release.pub (keys/release.pub, or a fork's own: scripts/lib/device.sh release_load): the
 # key of the releases, which the Echo then accepts for the updates hassmic downloads itself, once a channel is picked on
-# the settings page (scripts/system/main.sh).
+# the settings page (scripts/system/main.sh).  None while this fork has no key of its own (device.sh RELEASE_FILE).
 set -e
 cd "$(dirname "$0")/.."
 . scripts/lib/device.sh; device_load
@@ -13,7 +13,7 @@ OUT=${BUNDLE_FROM:-$OUT}            # scripts/content-id.sh: packs from a build 
 notice_make
 python3 scripts/otatool.py pack "$1" "$2" $OUT/hassmic.bundle \
     $OUT/hassmic $OUT/runas $OUT/plugrun $OUT/otatool $(ls $OUT/latency $OUT/mixcap $OUT/mixplay $OUT/pryon_test 2>/dev/null) $DDIR/device.conf:644 $OUT/NOTICE:644 \
-    $(for k in $(device_kmods); do echo "$k:644"; done) $RELEASE_PUB:644 \
+    $(for k in $(device_kmods); do echo "$k:644"; done) ${RELEASE_FILE:+$RELEASE_FILE:644} \
     $(for k in wakealign/*.wa wakealign/*.was; do echo "$k:644"; done) \
     scripts/system/main.sh scripts/system/boot.sh scripts/system/sysinstall.sh $DDIR/hassmic.rc:644 \
     $([ ! -f "$DDIR/prepare.sh" ] || echo "$DDIR/prepare.sh") \

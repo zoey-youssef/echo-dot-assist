@@ -23,7 +23,8 @@ be nothing to go back to.
 
 ## Please report back
 
-After the first try on an Echo, whatever came of it, in this fork's issues:
+After the first try on an Echo, whatever came of it, in this fork's issues (GitHub leaves them off on a new
+fork: whoever makes it switches them on, Settings > General > Features):
 
 - the model, and the unlock's version;
 - what the setup said about names that lead nowhere, or partitions it cannot read;

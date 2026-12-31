@@ -349,7 +349,7 @@ changes); version = commit time in UTC, `2026.10.02.091530` (`make version`; loc
 passes `RELEASE=1` for the bare one), bundles `hassmic-<codename>.bundle(.sig)`
 signed in the `release` job only (secret `RELEASE_SIGNING_KEY` of the GitHub environment `release`, main/release only;
 build jobs sign with a throwaway key) with the release key (base64 of `secrets/release.key`; public half `keys/release.pub`,
-shipped in every bundle; `keys/release.conf` names it and the repository, `UPDATE_REPO`; a fork's own releases:
+upstream's: this fork ships it in no bundle and onto no Echo until it has a key of its own, `RELEASE_FILE` in `scripts/lib/device.sh`; `keys/release.conf` names it and the repository, `UPDATE_REPO`; a fork's own releases:
 `scripts/fork-release.sh`, `secrets/fork.conf` over it, in CI from the variable `RELEASE_PUBLIC_KEY`, and a fork's
 own plugin index from `PLUGIN_INDEX_URL`, `PLUGINS_PUBLIC_KEY`, `PLUGINS_PUBLIC_KEY2`).  The models gamer-firebreak roots
 (device.conf `LAYER=1`: cannoli, cheesecake, brownie, laser) have a third file in a release, `hassmic-<codename>-overlay.zip`: the layer

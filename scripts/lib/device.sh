@@ -49,10 +49,21 @@ release_load() {
     done
     case $UPDATE_REPO in */*/*|*[!A-Za-z0-9._/-]*) die "UPDATE_REPO=$UPDATE_REPO: not owner/name";; ?*/?*) ;;
         *) die "UPDATE_REPO=$UPDATE_REPO: not owner/name";; esac
+    [ "$(printf %s "$UPDATE_REPO" | tr A-Z a-z)" != "$(printf %s "$UPSTREAM_REPO" | tr A-Z a-z)" ] ||
+        die "UPDATE_REPO=$UPDATE_REPO: the project this one is a fork of, whose builds lack its changes (keys/release.conf)"
     # otatool's bundles and adb push name a file by its own name: the Echo looks for release.pub
     case $RELEASE_PUB in release.pub|*/release.pub) ;; *) die "RELEASE_PUB=$RELEASE_PUB: the file must be called release.pub";; esac
     [ -s "$RELEASE_PUB" ] || die "no $RELEASE_PUB (the release key of $UPDATE_REPO)"
+    # RELEASE_FILE: what goes into bundles and onto Echos as release.pub, none without a key of the fork's own: root
+    # would take upstream's builds, any version, from whoever hands them over (scripts/system/main.sh ota_watch)
+    RELEASE_FILE=; ! own_releases || RELEASE_FILE=$RELEASE_PUB
 }
+
+# own_releases: this tree is a fork (keys/release.conf), whose releases, once it has any, are signed with a key of its own
+# (secrets/fork.conf, scripts/fork-release.sh).  keys/release.pub is upstream's, and so is a copy of it by any name.
+# Without a key of its own there is no release to offer: GitHub copies upstream's tags into a fork, and its builds lack
+# what was changed here
+own_releases() { [ -s "$RELEASE_PUB" ] && ! cmp -s "$RELEASE_PUB" keys/release.pub; }
 
 # notice_make: $OUT/NOTICE, what this model's programs and files contain of others' work and the notices their licences
 # ask to go with them (scripts/notice.py, from the repository's NOTICE), which every bundle and install carries beside

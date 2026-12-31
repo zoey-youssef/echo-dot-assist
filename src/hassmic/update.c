@@ -45,7 +45,7 @@
 /* The Makefile passes UPDATE_REPO (keys/release.conf, or a fork's secrets/fork.conf); this, as keys/release.conf, only
  * for a build outside it (an editor's) */
 #ifndef REPO
-#define REPO "Gamer92000/echo-dot-assist"
+#define REPO "zoey-youssef/echo-dot-assist"
 #endif
 #define MAX_BUNDLE (16u << 20)          /* as for a push (ota.c) */
 #define FIRST_LOOK 60                   /* s after start: the network may not be up before */

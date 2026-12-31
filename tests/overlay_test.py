@@ -93,17 +93,15 @@ with tempfile.TemporaryDirectory() as t:
     sys.path.insert(0, os.path.join(ROOT, "scripts")); import overlay
     release = os.path.join(ROOT, "keys/release.pub")
     done = run(L + ["pack", f"{t}/hassmic.bundle", f"{t}/project.zip"])
-    with zipfile.ZipFile(f"{t}/project.zip") as z: mine = z.read("update.pub")
-    check(done.returncode == 0 and mine == read(release) and len(mine) == 32 and "release key" in done.stdout,
-          "a bundle no secrets/update.pub here signed gets the release key's public half, keys/release.pub")
+    check(done.returncode != 0 and not os.path.exists(f"{t}/project.zip") and "no release key of its own" in done.stdout + done.stderr,
+          "a bundle no secrets/update.pub here signed: no layer with upstream's release key in it, while the fork has none")
     run(O + ["keygen", f"{t}/other.key", f"{t}/other.pub"])
     chosen = overlay.update_key(f"{t}/hassmic.bundle", None, owner=f"{t}/key.pub", release=release)
     check(chosen == (f"{t}/key.pub", f"the owner's, {t}/key.pub: it signed this bundle"),
           "the key where the owner's update key lives, when its signature is on the bundle")
     chosen = overlay.update_key(f"{t}/hassmic.bundle", None, owner=f"{t}/other.pub", release=release)
     check(chosen == (release, "the release key's public half"), "the release key's public half when the owner's did not sign the bundle")
-    check(overlay.update_key(f"{t}/hassmic.bundle", "keys/release.pub") == (release, "named") and
-          overlay.release_pub() == release, "a named key is taken as named; RELEASE_PUB is read as device.sh reads it")
+    check(overlay.update_key(f"{t}/hassmic.bundle", "keys/release.pub") == (release, "named"), "a named key is taken as named")
     done = run(L + ["pack", f"{t}/hassmic.bundle", f"{t}/mine.zip", f"{t}/key.pub"])
     with zipfile.ZipFile(f"{t}/mine.zip") as z: mine = z.read("update.pub")
     check(done.returncode == 0 and mine == owner, "the key named goes in")

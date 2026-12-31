@@ -28,6 +28,10 @@ export PATH=$Q/bin:$PATH HOME="$Q/Anna Smith" FAKE_RELEASE=$Q/rel FAKE_OFFLINE=
 unset DEVICE PREBUILT ANDROID_SERIAL
 dir="$HOME/echo-dot-assist"
 git clone -q $Q/src "$dir"
+# a fork that has releases, with a key of its own: without one there is none to offer (device.sh own_releases)
+mkdir -p "$dir/secrets"
+( cd "$dir" && python3 scripts/otatool.py keygen $Q/release.key secrets/release.pub && echo RELEASE_PUB=secrets/release.pub > secrets/fork.conf ) > $Q/out 2>&1
+ok_ $? "a release key of the fork's own"
 
 # setsid: no terminal to ask on, so nothing waits for a key
 ( cd "$dir" && setsid -w bash scripts/setup.sh biscuit --dry-run ) > $Q/out 2>&1
@@ -41,11 +45,9 @@ grep -q "Nothing done" $Q/out && ! grep -q "ambiguous redirect" $Q/out && [ -f "
 ok_ $? "the progress file is in the folder"
 
 # the release's binaries, verified and packed for an update, as scripts/ota-push.sh does it
-mkdir -p $Q/bins "$dir/secrets"
+mkdir -p $Q/bins
 for f in hassmic runas plugrun otatool; do echo $f > $Q/bins/$f; done
-( cd "$dir" && python3 scripts/otatool.py keygen $Q/release.key secrets/release.pub &&
-  python3 scripts/otatool.py pack $Q/release.key 2026.01.01.000000 $Q/rel/hassmic-biscuit.bundle $Q/bins/* &&
-  echo RELEASE_PUB=secrets/release.pub > secrets/fork.conf &&
+( cd "$dir" && python3 scripts/otatool.py pack $Q/release.key 2026.01.01.000000 $Q/rel/hassmic-biscuit.bundle $Q/bins/* &&
   python3 scripts/otatool.py keygen secrets/update.key secrets/update.pub &&
   DEVICE=biscuit PREBUILT=1 bash -c '. scripts/lib/device.sh; . scripts/lib/build.sh; device_load; build_binaries &&
       scripts/bundle.sh secrets/update.key "$(build_version)"' &&
