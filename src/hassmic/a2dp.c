@@ -52,6 +52,7 @@
 #include "a2dp_codec.h"
 #include "resample.h"
 #include "scoaudio.h"
+#include "sdpde.h"
 #include "statefile.h"
 
 #define MAX_LINKS 3                     /* a phone playing to us, the speaker we play to, one more */
@@ -453,19 +454,6 @@ static int rec_mask(void)                               /* the records listed no
 {
     unsigned f = hfp_sdp_features(); hf_features[1] = f >> 8; hf_features[2] = f;
     return hfp_listed() ? (1 << NREC) - 1 : ((1 << NREC) - 1) & ~(1 << REC_HF);
-}
-
-/* data element header: type, length of the data; returns the header's length, 0 if malformed */
-static size_t de(const unsigned char *p, size_t n, unsigned *type, size_t *len)
-{
-    if (!n) return 0;
-    unsigned s = p[0] & 7; *type = p[0] >> 3;
-    if (*type == 0) { *len = 0; return 1; }
-    if (s < 5) { *len = 1u << s; return *len + 1 <= n ? 1 : 0; }
-    size_t h = s == 5 ? 2 : s == 6 ? 3 : 5;
-    if (n < h) return 0;
-    *len = s == 5 ? p[1] : s == 6 ? (size_t)(p[1] << 8 | p[2]) : (size_t)p[1] << 24 | p[2] << 16 | p[3] << 8 | p[4];
-    return h + *len <= n ? h : 0;
 }
 
 /* a UUID element as a 16-bit value; -1 if it is not one of the Bluetooth base UUIDs */

@@ -531,7 +531,7 @@ export HASSMIC_LOG_TOPICS = all
 # Building blocks of the Sendspin client, checked against reference implementations (aiohttp, python noiseprotocol).
 UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c src/hassmic/net.c src/hassmic/logread.c src/hassmic/noise.c src/third_party/monocypher.c build/libmbedtls-host.a
 # One target per test, so make -j unit runs them side by side (tests/run.py does: most of them wait or compile).
-UNIT_TESTS := hash http ws noise ble_crypto micgain micend wakeauto pausemove afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack settings_index spkgain tz apcountry geo statefile instance ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
+UNIT_TESTS := hash http ws noise ble_crypto micgain micend wakeauto pausemove afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack settings_index spkgain tz apcountry geo statefile instance ledq micdenoise earsup dha_jwt a2dp_codecs sdpde cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed setup_space firmware kiosk backlight avahi hasslink stockreset ledc display alexaoff trial \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall web_contrast netio \
 	zb_crypto notice triage esphome_version wiki web_peer_labels
@@ -749,6 +749,11 @@ unit-dha_jwt:
 unit-a2dp_codecs:
 	@mkdir -p build
 	cc -O2 -Wall -Isrc/hassmic tests/unit/a2dp_codecs_test.c src/hassmic/a2dp_codecs.c src/hassmic/sbc.c src/third_party/freeaptx.c -lm -ldl -lopus -o build/a2dp_codecs_test && build/a2dp_codecs_test
+# SDP's data element header (sdpde.h) against hostile lengths: as the PC has it, and with the Echos' 32-bit size_t
+unit-sdpde:
+	@mkdir -p build
+	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/sdpde_test.c -o build/sdpde_test && build/sdpde_test
+	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -DSIZE32 -Isrc/hassmic tests/unit/sdpde_test.c -o build/sdpde_test32 && build/sdpde_test32
 unit-sbc:
 	if command -v sbcenc >/dev/null; then tests/unit/sbc_ref.sh; else echo "sbc: sbcenc/sbcdec (package sbc) missing, skipped"; fi
 unit-web_crypto:
