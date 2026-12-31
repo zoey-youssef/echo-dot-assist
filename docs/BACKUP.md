@@ -15,6 +15,35 @@ assumed of the real one's TWRP, and looked at by the setup before the first copy
 - `adb pull`. Putting a partition back also needs `toybox dd`, `umount`, `adb push`, a readable `/proc/mounts` and
   `/sys/class/block/<partition>/holders`.
 
+## Is it the model you chose?
+
+The setup asks for the model in a menu. Another model's firmware can leave an Echo that no longer starts, so before the
+wipe, and before the root, network and install steps, the Echo's own word is asked:
+
+1. **The factory's code** (`/proc/idme/device_type_id`), before anything is copied. Another model's code, or one not
+   known for the chosen model: it stops. Another model's code counts wherever it stands in the answer, in small letters
+   too. If TWRP shows no code, or something else, that is said, and the second word decides. The answer as it came is in
+   `setup.log` and in the backup's `partitions.txt` (`# factory raw:`).
+2. **The Fire OS on the Echo**: the model named in each system partition (`ro.product.device`), read in the backup's
+   copy on this PC. Every name found has to be the chosen model's. Another one, or none at all: it stops. The factory's
+   code alone is never enough.
+
+If the Echo runs Fire OS at that moment, `getprop ro.product.device` is asked instead of the factory's code. What TWRP
+calls itself does not count: that is up to whoever built it. Neither does the size of the partitions, which is not known
+for each model here. There is no switch to go on without.
+
+Both words are kept in the backup's `partitions.txt`. A later run compares the model and the code with it, and goes by
+the Fire OS in the backup, since the one on the Echo may be half written by then.
+
+**What is assumed.** The Dot 2's code was read off an Echo (`re-davs-login.md`). The others were not. They are from
+the public lists of [alexa_media_player](https://github.com/alandtse/alexa_media_player/blob/HEAD/custom_components/alexa_media/const.py)
+and [ioBroker.alexa2](https://github.com/Apollon77/ioBroker.alexa2/blob/HEAD/src/lib/constants.ts), looked at on
+2026-12-31. For the Echo Dot 3 they name three, and one may be the 2019 refresh, a different Echo (`crumpet`): there the
+Fire OS tells them apart. That TWRP shows the code at all is not known either. A wrong guess here stops the setup; it
+does not let a wrong model through. The name in the Fire OS is the one this project found in each model's firmware.
+
+## Names that lead nowhere
+
 Not known until an Echo is on USB: what the names `lk` and `tee` (the bootloader) lead to on an Echo 2 or Echo Dot 3.
 The TWRP of the Echo Shows points them at `/dev/null`, so that nothing can write there. The setup takes that: it says
 which names lead nowhere, and copies what is there under its device's name (`mmcblk0p1.img`). A bootloader partition
@@ -27,6 +56,8 @@ After the first try on an Echo, whatever came of it, in this fork's issues (GitH
 fork: whoever makes it switches them on, Settings > General > Features):
 
 - the model, and the unlock's version;
+- what the setup said about the model, and the lines of `partitions.txt` that begin with `model`, `factory` (the
+  model's code, the same on every Echo of it) and `#`;
 - what the setup said about names that lead nowhere, or partitions it cannot read;
 - if it stopped: the message, and the line after "why:";
 - from the backup's `partitions.txt`: the lines that begin with `nowhere`, `unread` or `skip`, and the first two words
@@ -40,7 +71,8 @@ fork: whoever makes it switches them on, Settings > General > Features):
 - The flash step, before its wipe; the root, network and install steps too, however you came to them: a step skipped,
   "Keep it as it is" on a rooted Echo, `--from`. An Echo without a backup is restarted into TWRP for it.
 - Not the unlock: it is done by hand before TWRP is there, and writes its own parts. If the unlock goes wrong, this
-  backup does not exist yet.
+  backup does not exist yet. **The model check comes after the unlock too**: that the Echo is the one the thread is for,
+  only you can check, on its label, before you open it.
 - Not what you run by hand (`scripts/install-system.sh`, the steps in a model's README), nor updates later on.
 
 A backup counts for one Echo only, by its storage chip's ID, never by its serial number. Before the setup's first write
@@ -62,7 +94,7 @@ folder's name has the date. For a copy from before the unlock, see the model's X
 - `<name>.img`, one per partition, by TWRP's names, or by the device's where a partition has none;
 - `mmcblk0boot0.img`, `mmcblk0boot1.img`: the storage's boot areas (the preloader; the Echo's IDs);
 - `mmcblk0-head.img`, `mmcblk0-tail.img`: the partition table, and the spare one at the storage's end;
-- `partitions.txt`: the chip's ID, each partition and its size, what was not copied (`skip`), the builds;
+- `partitions.txt`: the chip's ID, each partition and its size, what was not copied (`skip`), the model, the builds;
 - `SHA256SUMS`: the checksums, as the Echo computed them;
 - `VERIFIED`: written last. A folder without it is not a finished backup.
 - `WRITTEN`: when the setup first wrote to this Echo. Not there after a backup made by hand.
@@ -79,6 +111,9 @@ It says what is wrong on the screen, with the rest at the end of `build/<codenam
 - **"no longer what was copied"**: a file in the folder changed since. If the setup has not written to the Echo yet, move
   the folder away and try again. If it has, a new backup would only have the half-made install: put the damaged file
   back from your second copy.
+- **"not the model you chose"**, **"says it is"**: see above. Look at the model number on the Echo's label, and choose
+  that one. If a copy was begun, delete its folder first.
+- **"Cannot tell which model"**, **"is not one known"**: nothing here can say that it is safe. Please report it.
 - **"not what its backup has"**: the Echo changed since the backup, and the setup has not written to it yet. To back it
   up as it is now, move the old folder away and keep it: it is the older state.
 - **"cannot read"**, **"points at /dev/null"**: see above, and please report it.

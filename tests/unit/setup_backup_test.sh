@@ -22,14 +22,16 @@ printf '#!/bin/sh\n[ ! -e $E/busy ] || { echo "umount: busy"; exit 1; }\ngrep -v
 # --- the Echo: use DIR makes it the one on USB
 use() { E=$1 B=$1/dev/block BY=$1/dev/block/platform/soc/by-name S=$1/sys/class/block; export E; }
 part() { { [ -z "$3" ] || printf '%s\n' "$3"; head -c $2 /dev/urandom; } | head -c $2 > $B/$1; mkdir -p $S/$1/holders; echo $(($2 / 512)) > $S/$1/size; }
-make_echo() {                              # DIR CID
-    use $1; mkdir -p $BY $E/tmp $E/proc/sys/vm; : > $E/writes; : > $E/proc/mounts; echo a > $E/slot; echo recovery > $E/state
+product() { sed -n 's/^PRODUCT=\([a-z_]*\).*/\1/p' $TOP/devices/$1/device.conf; }
+code() { sed -n 's/^FACTORY_CODES="\{0,1\}\([A-Z0-9]*\).*/\1/p' $TOP/devices/$1/device.conf; }
+make_echo() {                              # DIR CID (of the model DEVICE)
+    use $1; mkdir -p $BY $E/tmp $E/proc/sys/vm $E/proc/idme; printf '%s \0' $(code $DEVICE) > $E/proc/idme/device_type_id; product $DEVICE > $E/running; : > $E/writes; : > $E/proc/mounts; echo a > $E/slot; echo recovery > $E/state
     [ -e $Q/emmc ] || { head -c 512 /dev/urandom; printf 'EFI PART'; head -c 8404472 /dev/urandom; printf 'EFI PART'; head -c 504 /dev/urandom; } > $Q/emmc
     cp $Q/emmc $B/mmcblk0; mkdir -p $S/mmcblk0/holders; echo 16417 > $S/mmcblk0/size; mkdir -p $S/mmcblk0/device; echo $2 > $S/mmcblk0/device/cid
     part mmcblk0boot0 4096; part mmcblk0boot1 4096; part mmcblk0rpmb 4096
     local i=1 p
     for p in lk_a tee1 boot_a boot_b system_a system_b persist userdata cache; do
-        part mmcblk0p$i $([[ $p == system* ]] && echo 2100736 || echo 65536) "$([[ $p != system* ]] || echo ro.build.version.incremental=0013222529668)"
+        part mmcblk0p$i $([[ $p == system* ]] && echo 2100736 || echo 65536) "$([[ $p != system* ]] || printf '\nro.product.device=%s\nro.build.version.incremental=0013222529668' $(product $DEVICE))"
         ln -s $B/mmcblk0p$i $BY/$p; i=$((i + 1))
     done
     part mmcblk0p$i 1536                   # one that TWRP gives no name
@@ -48,6 +50,7 @@ adb() {
     [ -z "$NOREAD" ] || [[ $cmd != *of=* ]] || c=${c//$B\/$NOREAD/$B/none}      # dd finds nothing there
     cat > /dev/null                        # adb shell takes what is on its stdin: a loop's list, if left to it
     case $cmd in
+    *getprop*ro.product.device*) cat $E/running; return 0;;
     *twrp*|*bcbtool*set*) echo "$cmd" >> $E/writes; [ -z "$BREAK" ] || [[ $cmd != ${BREAK#* } ]] || return 1; case $cmd in *install*) if [ $(slot) = a ]; then echo b > $E/slot; else echo a > $E/slot; fi;; esac; return 0;;
     *of=/dev/block*) echo "$cmd" >> $E/writes;;
     esac
@@ -68,7 +71,7 @@ adb() {
 try() {                                    # -> r: step_flash's status
     ( cd $Q/pc && eval "$(sed -n '/^step_flash() {/,/^}/p' $TOP/devices/$DEVICE/setup.sh)" && step_flash ) > $Q/out 2>&1; r=$?
 }
-fresh() { chmod -R u+w "${Q:?}/pc" 2>/dev/null; rm -rf "${Q:?}/pc" "${Q:?}/echo" "${Q:?}/echo2"; mkdir $Q/pc; : > $LOG; BREAK=; make_echo $Q/echo $CID_A; }
+fresh() { chmod -R u+w "${Q:?}/pc" 2>/dev/null; rm -rf "${Q:?}/pc" "${Q:?}/echo" "${Q:?}/echo2"; mkdir $Q/pc; ln -s $TOP/devices $Q/pc/devices; : > $LOG; BREAK=; make_echo $Q/echo $CID_A; }
 sealed() { ls $Q/pc/backups/*/VERIFIED > /dev/null 2>&1; }
 because() { cat $Q/out $LOG | grep -q -e "$2" || { ok_ 1 "$DEVICE: $1: but not because of \"$2\""; tail -5 $Q/out $LOG; }; }
 # stops WHAT WHY: before any write, and for that reason, by the words on the screen or in the log since fresh
@@ -84,7 +87,10 @@ for DEVICE in radar donut biscuit cupcake; do
     [ $(ls $d/*.img | wc -l) = 12 ] || s=1
     ok_ $s "$DEVICE: every partition byte for byte, one without a name and both partition tables too, userdata and cache left out"
     fresh; BREAK="gone *mmcblk0p5*of=*"; try; stops_bare "adb gone in the middle of a copy" "system_a: broke off"
+    grep -q "The backup is not complete" $Q/out && ! grep -q "Cannot tell which model" $Q/out; ok_ $? "...and called that, not a doubt about the model"
     [ $DEVICE = donut ] || continue
+    fresh; BREAK="gone *mmcblk0p3*of=*"; try; stops_bare "adb gone before any system partition" "boot_a: broke off"
+    grep -q "The backup is not complete" $Q/out && ! grep -q "Cannot tell which model" $Q/out; ok_ $? "...called that too: nothing is read out of what is not whole"
     fresh; BREAK="flip *mmcblk0p5*|*"; try; stops_bare "a partition that reads differently the second time" "the Echo says"
     fresh; rm "${B:?}/mmcblk0p5"; try; stops_bare "a partition that cannot be read" "cannot read system_a"
     fresh; NOREAD=mmcblk0p4; try; NOREAD=; stops_bare "one that no longer can: nor the one before it, as large, taken for it" "boot_b: broke off"
@@ -126,6 +132,55 @@ fresh; rm "${B:?}/mmcblk0boot1"; try; stops_bare "a boot area that cannot be rea
 fresh; try; ! grep -q "no partition table" $Q/out; ok_ $? "both partition tables found where they belong"
 fresh; head -c 512 /dev/zero | dd of=$B/mmcblk0 bs=512 seek=16416 conv=notrunc 2> /dev/null; try; [ $r = 0 ] && grep -q "mmcblk0-tail.img has no partition table" $Q/out && ! grep -q "mmcblk0-head.img has" $Q/out
 ok_ $? "a tail that is no partition table: said"
+
+# --- the model chosen in the menu, and what the Echo says it is
+says() { { LC_ALL=C sed "s/ro.product.device=[a-z_]*/ro.product.device=$1/" $B/$2; head -c 1000 /dev/zero; } | head -c 2100736 > $E/s; cat $E/s > $B/$2; }
+factory() { printf '%s \0' "$1" > $E/proc/idme/device_type_id; }
+for DEVICE in radar donut biscuit cupcake; do
+    for m in radar donut biscuit cupcake; do
+        [ $m != $DEVICE ] || continue
+        fresh; factory $(code $m); try; stops_bare "a $m by its factory code" "not the model you chose.*($DEVICE).*($m)"
+        [ ! -e $Q/pc/backups ]; ok_ $? "...before anything was copied"
+        case $DEVICE$m in radardonut|donutcupcake|biscuitradar|cupcakebiscuit) ;; *) continue;; esac      # (a whole copy each)
+        fresh; rm $E/proc/idme/device_type_id; says $(product $m) mmcblk0p5; says $(product $m) mmcblk0p6; try; stops_bare "a $m by its Fire OS, no factory code to read" "the Fire OS on it is for: $(product $m)"
+    done
+    fresh; d=$DEVICE; echo $(product $([ $d = radar ] && echo donut || echo radar)) > $E/running; echo device > $E/state; for s in root network install; do
+        ( cd $Q/pc && BACKUP=1 && backup_before $s ) > $Q/out 2>&1; r=$?; stops_bare "running, the $s step, another model's Fire OS" "The Echo on adb says it is"
+    done
+done
+DEVICE=radar
+fresh; says donut_puffin mmcblk0p6; try; stops_bare "one slot with another model's Fire OS, the factory code right" "the Fire OS on it is for: donut_puffin"
+grep -q "never finished" $Q/out; : > $LOG; try; stops_bare "...and again" "never finished"
+fresh; says radar mmcblk0p5; says radar mmcblk0p6; try; [ $r = 0 ]; ok_ $? "Fire OS 5's name for it, without _puffin"
+fresh; says radar_puffin2 mmcblk0p5; try; stops_bare "a name that only begins like it" "is for: radar_puffin2"
+for v in radar_puffin.x radar_puffin-y "radar_puffin z"; do fresh; says "$v" mmcblk0p5; try; stops_bare "...also with '${v#radar_puffin}' after it" "is for: $v"; done
+fresh; part mmcblk0p5 2100736; part mmcblk0p6 2100736; try; stops_bare "no Fire OS that names a model, though the factory code is right" "Cannot tell which model"
+fresh; part mmcblk0p6 2100736; try; [ $r = 0 ]; ok_ $? "one slot empty: the other one's word"
+fresh; factory A4ZP7ZC4PI6TO; try; stops_bare "a factory code of no model with a flash step" "A4ZP7ZC4PI6TO, is not one known"
+fresh; factory ""; try; [ $r = 0 ] && grep -q "does not show the factory's code" $Q/out && grep -qx "factory unread" $Q/pc/backups/*/partitions.txt; ok_ $? "no factory code: said, written down, the Fire OS decides"
+grep -qx "# factory raw: " $Q/pc/backups/*/partitions.txt; ok_ $? "...and the answer as it came"
+# the same code in another layout than the one this test makes up: nobody has read a radar's or a donut's yet
+layout() { printf "$1" > $E/proc/idme/device_type_id; }
+c=$(code donut)
+for l in "device_type_id: $c\n" "$(tr A-Z a-z <<< $c)\n" "\001$c\002\n" "X$c"; do
+    fresh; layout "$l"; try; stops_bare "a donut's code written as '$l'" "not the model you chose.*(radar).*(donut)"
+done
+c=$(code radar)
+for l in "device_type_id: $c\n" "$(tr A-Z a-z <<< $c)" "$c\r\n"; do fresh; layout "$l"; try; [ $r = 0 ] && grep -qx "factory $c" $Q/pc/backups/*/partitions.txt; ok_ $? "radar: its own code written as '$l'"; done
+fresh; layout "X$c"; try; stops_bare "a longer code with the model's own in it" "X$c, is not one known"
+fresh; layout 'type: unknown\n'; try; [ $r = 0 ] && grep -qx "factory unread" $Q/pc/backups/*/partitions.txt && grep -qx "# factory raw: type: unknown" $Q/pc/backups/*/partitions.txt && grep -q "device_type_id on the Echo: 'type: unknown'" $LOG && grep -q "it says 'type: unknown'" $Q/out
+ok_ $? "an answer nobody can read: on the screen, in the log and in the backup as it came"
+fresh; BREAK="lost *idme*"; try; stops_bare "adb gone at the factory code" "does not answer"
+fresh; try; d=$(echo $Q/pc/backups/*); grep -qx "model radar" $d/partitions.txt && grep -qx "factory $(code radar)" $d/partitions.txt && grep -qx "# system_b.img: ro.product.device=radar_puffin" $d/partitions.txt; ok_ $? "what it said is in the backup's folder"
+# again, once it was written to: the first backup's word, not that of a half-made install
+: > $E/writes; part mmcblk0p5 2100736; part mmcblk0p6 2100736; try; [ $r = 0 ] && [ -s $E/writes ]; ok_ $? "again after a flash that broke off, no Fire OS left: the backup's word counts"
+: > $E/writes; : > $LOG; factory ""; try; stops "again, the factory code gone" "code for the model was"
+: > $E/writes; : > $LOG; factory $(code donut); try; stops "again, another factory code" "not the model you chose"
+factory $(code radar); : > $E/writes; : > $LOG; DEVICE=biscuit; try; stops "again, another model chosen" "not the model you chose"
+rm $E/proc/idme/device_type_id; : > $E/writes; : > $LOG; try; stops "...also without a factory code" "the Fire OS on it is for: radar_puffin"
+echo recovery > $E/state; ( cd $Q/pc && BACKUP=1 && backup_before root ) > $Q/out 2>&1; r=$?; stops "...at the root step in TWRP: a radar's backup does not count for a biscuit" "the Fire OS on it is for: radar_puffin"
+factory $(code radar); : > $LOG; for s in root network install; do ( cd $Q/pc && BACKUP=1 && backup_before $s ) > $Q/out 2>&1; r=$?; stops "...at the $s step in TWRP" "not the model you chose"; done
+DEVICE=donut; fresh; factory A1RABVCI4QCIKC; try; [ $r = 0 ]; ok_ $? "donut: the second of its factory codes"
 
 # --- this PC
 fresh; ( free_mb() { echo 3; }; try; exit $r ); r=$?; stops_bare "too little room, seen before the first copy" "GB free"
@@ -210,6 +265,9 @@ flashed; chmod u+w $Q/pc/backups/*/system_a.img; echo x >> $Q/pc/backups/*/syste
 flashed; rm "${Q:?}"/pc/backups/*/VERIFIED; restore system_a; stops "restore from an unfinished backup" "not a finished backup"
 flashed; echo device > $E/state; restore system_a; stops "restore outside TWRP" "not in TWRP"
 flashed; make_echo $Q/echo2 $CID_B; restore system_a; stops "restore onto another Echo" "not the Echo in"
+flashed; DEVICE=radar; restore system_a; DEVICE=donut; [ $r = 0 ] && cmp -s $B/mmcblk0p5 $Q/was; ok_ $? "restore goes by the backup's model, whatever DEVICE says"
+flashed; factory $(code radar); restore system_a; stops "restore onto an Echo with another model's factory code" "not the model you chose"
+flashed; chmod u+w $Q/pc/backups/*/partitions.txt; sed -i.b '/^model /d' $Q/pc/backups/*/partitions.txt; restore system_a; stops "restore from a backup that names no model" "names no model"
 flashed; BREAK="lost *of=/dev/block*"; restore system_a; [ $r != 0 ] && grep -q "Do not restart" $Q/out; ok_ $? "restore: a write that does not land is noticed"
 # Ctrl-C (TERM here: a background process of a script cannot be sent the other) while a restore is writing
 flashed; echo stopped > $E/slow; mkfifo $Q/alive
@@ -221,7 +279,7 @@ ok_ $? "stopped while writing: said so, and nothing goes on after it ended"
 restore system_a; [ $r = 0 ] && cmp -s $B/mmcblk0p5 $Q/was; ok_ $? "...and run again, it is finished"
 
 # --- by hand: the installer's hint
-hint() { ( cd $Q/pc; mkdir -p devices; ln -sfn $TOP/devices/$1 devices/$1; DDIR=devices/$1; eval "$(sed -n "/^if grep -q '^BACKUP=1'/,/^fi/p" $TOP/scripts/install-system.sh)" ) 2>&1; }
+hint() { ( cd $Q/pc; DDIR=devices/$1; eval "$(sed -n "/^if grep -q '^BACKUP=1'/,/^fi/p" $TOP/scripts/install-system.sh)" ) 2>&1; }
 fresh; hint donut | grep -q "no backup of this Echo"; ok_ $? "install-system.sh by hand without a backup: said"
 backup_only; [ -z "$(hint donut)" ]; ok_ $? "...with one: nothing"
 [ -z "$(hint athena)" ]; ok_ $? "...a model the setup makes none of: nothing"

@@ -5,8 +5,10 @@
 #
 # backups/<codename>-<the eMMC's ID>-<date>/: one <name>.img a partition, each with the checksum the Echo computed of the
 # partition itself (SHA256SUMS); partitions.txt, the Echo's list; VERIFIED, once all of it is there and right; WRITTEN,
-# from just before the setup's first write on (backup_writing), so never after a backup made by hand.  Whose it is goes by the eMMC's ID (cid: the chip's own, burnt in where it was
-# made), never by a serial: a TWRP may report none, or the same for every Echo.
+# from just before the setup's first write on (backup_writing), so never after a backup made by hand.  Whose it is goes
+# by the eMMC's ID (cid: the chip's own, burnt in where it was made), never by a serial: a TWRP may report none, or the
+# same for every Echo.  That the Echo is the model chosen in the menu goes by what Amazon put on it: the factory's code,
+# and the Fire OS in its system partitions (_model_code, _model_image).
 #
 # Sourced by scripts/lib/setup.sh (bash).
 BACKUP_DIR=backups
@@ -80,6 +82,72 @@ _backup_plan() {
 
 # _b_images: of a plan on stdin, the lines of what is copied
 _b_images() { awk 'NF == 5 && $2 ~ "^/dev/block/"'; }
+
+# --- which model
+
+# The setup asks for the model in a menu, and the wrong one's firmware is what turns a flash into a brick.  Two words of
+# the Echo's own, neither TWRP's (its properties are its builder's, and the person chose which TWRP went on it):
+#   - device_type_id, written into the idme area where it was made: /proc/idme, of Amazon's kernel, which TWRP starts too.
+#     Of the four codes in device.conf (FACTORY_CODES) only biscuit's was read off an Echo here, so a code can say no, and
+#     none, or the right one, is not yet a yes
+#   - ro.product.device in build.prop, inside the system partitions: what device.conf's PRODUCT was taken from.  Read in
+#     the backup's copies, on this PC, so nothing depends on the tools in TWRP; and before anything is wiped all the same
+
+_model_name() { ( . "devices/$1/device.conf" && echo "$MODEL_NAME ($1)" ) 2>/dev/null; }
+_model_codes() { ( FACTORY_CODES=; . "devices/$1/device.conf"; echo $FACTORY_CODES ) 2>/dev/null; }
+
+# _model_code: what the factory wrote, of the Echo in TWRP: sets FACTORY ("unread" where it says nothing this can read) and
+# FACTORY_RAW, the answer as it came; fails where it is another model's or none this knows
+_model_code() {
+    local d c raw
+    [[ $DEVICE =~ ^[a-z]+$ ]] && [ -f devices/$DEVICE/device.conf ] || { fail "No model is chosen ('$DEVICE')."; return 1; }
+    raw=$(_b_sh 20 'cat /proc/idme/device_type_id 2>/dev/null; echo " end"' | tr '\0\n' '  ')
+    [[ $raw == *" end"* ]] || { fail "The Echo does not answer."; return 1; }
+    FACTORY_RAW=$(printf %s "${raw% end*}" | LC_ALL=C tr -c '[:print:]' . | cut -c1-200)
+    FACTORY_RAW=${FACTORY_RAW%"${FACTORY_RAW##*[! ]}"}
+    echo "device_type_id on the Echo: '$FACTORY_RAW'" >> "$LOG"
+    # how the kernel writes it is not known for every model ("device_type_id: A7WX...", small letters): another model's
+    # code counts wherever it stands in the answer, the chosen model's only as a word of its own
+    raw=$(tr a-z A-Z <<< "$FACTORY_RAW")
+    for d in devices/*/device.conf; do
+        d=${d#devices/}; d=${d%/*}
+        [ $d != $DEVICE ] || continue
+        for c in $(_model_codes $d); do [[ $raw != *$c* ]] || break; c=; done
+        [ -n "$c" ] || continue
+        fail "This Echo is not the model you chose: you chose the $(_model_name $DEVICE), its factory code is that of the $(_model_name $d)."
+        info "Start the setup again and choose the model on the Echo's label."; return 1
+    done
+    for c in $(_model_codes $DEVICE); do [[ " ${raw//[^A-Z0-9]/ } " != *" $c "* ]] || { FACTORY=$c; return 0; }; done
+    if [[ ! $raw =~ ^[A-Z0-9]+$ ]]; then
+        FACTORY=unread
+        info "This TWRP does not show the factory's code for the model in a way known here (it says '$FACTORY_RAW'): the Fire OS on the Echo has to say it."
+        return 0
+    fi
+    fail "This Echo's factory code, $FACTORY_RAW, is not one known of the $(_model_name $DEVICE)."
+    info "Look at the model number on the Echo's label. If it is the right one, please report the code: docs/BACKUP.md"
+    return 1
+}
+
+# _model_image DIR: the Fire OS in the backup's system images is the chosen model's, by every name found there.  Before
+# Fire OS 6 the Dot 2 and the Echo 2 went by the codename alone, without _puffin
+_model_image() {
+    local img v p seen= bad=
+    p=$(. "devices/$DEVICE/device.conf" && echo "$PRODUCT") && [ -n "$p" ] || return 1
+    for img in "$1"/system*.img; do
+        [ -f "$img" ] || continue
+        while IFS= read -r v; do                   # the whole line: "donut_puffin-x" is not donut_puffin
+            v=${v#*=}; seen="$seen $v"
+            [ "$v" = "$p" ] || [ "$v" = "$DEVICE" ] || bad="$bad $v"
+        done < <(LC_ALL=C grep -a -o '^ro\.product\.device=[^[:cntrl:]]\{1,\}' "$img" | LC_ALL=C sort -u)
+    done
+    if [ -n "$bad" ]; then
+        fail "This Echo is not the model you chose: you chose the $(_model_name $DEVICE), the Fire OS on it is for:$bad."
+        info "Start the setup again and choose the model on the Echo's label."; return 1
+    fi
+    [ -n "$seen" ] && return 0
+    fail "Cannot tell which model this Echo is: neither system partition names one. It may be empty."
+    info "Please report it: docs/BACKUP.md"; return 1
+}
 
 # --- reading
 
@@ -164,6 +232,10 @@ _backup_whole() {
 # payload has a preloader in it (docs/re-cupcake.md), and that no TWRP lets it into the boot areas is not proven
 _backup_matches() {
     local dir=$1 r=0 name dev bytes bs skip now
+    now=$(sed -n 's/^model //p' "$dir/partitions.txt")
+    [ "$now" = "$DEVICE" ] || { echo "the backup was made as a ${now:-model it does not name}, and $DEVICE is chosen now"; return 1; }
+    now=$(sed -n 's/^factory //p' "$dir/partitions.txt")
+    [ "$now" = "$FACTORY" ] || { echo "the factory's code for the model was '$now' and is '$FACTORY' now"; return 1; }
     [ "$(grep -v '^#' "$dir/partitions.txt")" = "$2" ] || { echo "the Echo's ID or its partitions are not those in $dir/partitions.txt"; return 1; }
     [ ! -e "$dir/WRITTEN" ] || return 0
     while read -r name dev bytes bs skip; do
@@ -176,6 +248,11 @@ _backup_matches() {
 # _backup_mark FILE TEXT: whole or not at all (a full disk leaves an empty file behind a plain >)
 _backup_mark() { echo "$2, $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$1.new" && [ -s "$1.new" ] && sync && mv "$1.new" "$1"; }
 
+_backup_undone() {
+    fail "The backup is not complete."
+    info "Delete or move $1, then try again. Copies that keep breaking off: the USB wires, a shorter cable, another port."
+}
+
 # _backup_make DIR PLAN
 _backup_make() {
     local dir=$1 name dev bytes bs skip total=0 n=0 v
@@ -187,30 +264,35 @@ _backup_make() {
             task "Copying $name ($(((bytes + 999999) / 1000000)) MB)" _backup_one $name $dev $bytes $bs $skip "$dir" || { n=-1; break; }
         n=$((n + 1))
     done < <(_b_images <<< "$2")
+    [ $n -ge 1 ] || { _backup_undone "$dir"; return 1; }       # before anything is read out of images that are not whole
+    echo "# factory raw: $FACTORY_RAW" >> "$dir/partitions.txt"
     # which firmware it is, out of the images: the Echo may have been flashed before, without a backup
     for v in "$dir"/system*.img; do
-        [ -f "$v" ] && echo "# ${v##*/}: $(LC_ALL=C grep -a -o -m1 'ro\.build\.version\.incremental=[A-Za-z0-9._-]*' "$v" | head -1)" >> "$dir/partitions.txt"
+        [ -f "$v" ] && for name in product.device build.version.incremental; do
+            echo "# ${v##*/}: $(LC_ALL=C grep -a -o -m1 "ro\.${name//./\\.}=[^[:cntrl:]]*" "$v" | head -1)" >> "$dir/partitions.txt"
+        done
     done
+    _model_image "$dir" || { info "This copy is not finished. Delete $dir before you try again."; return 1; }
     # a dd that does not get as far as the eMMC's end would read the same wrong place every time, and every checksum agree
     for v in head:1 tail:32; do
         [ "$(dd if="$dir/mmcblk0-${v%:*}.img" bs=512 skip=${v#*:} count=1 2>/dev/null | head -c 8 | tr -d '\0')" = "EFI PART" ] && continue
         echo "# mmcblk0-${v%:*}.img: no partition table in it" >> "$dir/partitions.txt"
         warn "mmcblk0-${v%:*}.img has no partition table in it (GPT). The partitions themselves are not affected."
     done
-    if [ $n -lt 1 ] || ! task "Reading the backup back" _backup_whole "$dir" ||
+    if ! task "Reading the backup back" _backup_whole "$dir" ||
         ! chmod a-w "$dir"/*.img "$dir/SHA256SUMS" "$dir/partitions.txt" || ! _backup_mark "$dir/VERIFIED" "$n images, each as the Echo read its partition"; then
-        fail "The backup is not complete."
-        info "Delete or move $dir, then try again. Copies that keep breaking off: the USB wires, a shorter cable, another port."
-        return 1
+        _backup_undone "$dir"; return 1
     fi
     ok "Backup: $dir ($n images, $((total / 1000000)) MB)"
     info "This Echo's own IDs and keys are in it: keep it, share it with nobody. Putting it back: docs/BACKUP.md"
 }
 
-# _backup_look: the Echo in TWRP, read and probed: sets PLAN.  Not in a task's process: PLAN and BACKUP_DD stay
+# _backup_look: the Echo in TWRP, its model, read and probed: sets PLAN and FACTORY.  Not in a task's process: they and
+# BACKUP_DD stay
 _backup_look() {
     local list line name dev bytes odd=
     [ "$(adb get-state 2>/dev/null)" = recovery ] || { fail "The Echo is not in TWRP: a system that runs changes what is copied."; return 1; }
+    _model_code || return 1
     list=$(_backup_list | _backup_plan 2>> "$LOG") && [ -n "$list" ] ||
         { fail "The Echo's list of partitions is not as expected."; info "why: $(tail -n 1 "$LOG")"; info "Please report that line: docs/BACKUP.md"; return 1; }
     _backup_tools >> "$LOG" || { fail "This TWRP lacks dd or sha256sum, which the backup needs."; info "why: the end of $LOG"; return 1; }
@@ -229,6 +311,7 @@ _backup_look() {
         fi
         PLAN=$PLAN${PLAN:+$'\n'}$line
     done <<< "$list"
+    PLAN=$PLAN$'\n'"model $DEVICE"$'\n'"factory $FACTORY"
     [ -z "$odd" ] || warn "This TWRP cannot read:$odd (bootloader). The backup is made without. Please report it: docs/BACKUP.md"
     line=$(sed -n 's/^nowhere //p' <<< "$PLAN" | tr '\n' ' ')
     [ -z "$line" ] || info "This TWRP points these names at nothing: $line- what is there is copied under its device's name (mmcblk0p...)."
@@ -238,7 +321,7 @@ _backup_look() {
 # backup_partitions: 0 only with a finished backup of the Echo on USB as it is at this moment, or as it was before the
 # setup's first write.  Writes nothing itself: whoever goes on to write calls backup_writing first
 backup_partitions() {
-    local PLAN old dir= cid
+    local PLAN FACTORY FACTORY_RAW old dir= cid
     BACKUP_NOW=
     if [ -n "$DRY" ]; then task "Copying every partition but userdata and cache to $BACKUP_DIR/, checked" backup_partitions; return 0; fi
     _backup_look || { info "Nothing was wiped or written."; return 1; }
@@ -261,6 +344,7 @@ backup_partitions() {
                 info "The Echo was written to since, so a new backup would not be the old Echo: put the damaged file back from your second copy."
             else info "Move that folder out of $BACKUP_DIR/, then try again."; fi
             return 1; }
+        _model_image "$dir" || { info "Nothing was wiped or written."; return 1; }
     else
         dir=$BACKUP_DIR/$DEVICE-$cid-$(date +%Y-%m-%d)
         _backup_make "$dir" "$PLAN" || { info "Nothing was wiped or written."; return 1; }
@@ -287,13 +371,13 @@ backup_writing() {
 }
 
 # _backup_known: the Echo on adb, in TWRP or running, has a finished backup that was compared with it before the first
-# write (WRITTEN).  By the eMMC's ID: what is in the partitions the setup has changed since
+# write (WRITTEN), as the model chosen now.  By the eMMC's ID: what is in the partitions the setup has changed since
 _backup_known() {
     local cid d; cid=$(_b_sh 20 'cat /sys/class/block/mmcblk0/device/cid' 2>/dev/null)
     [ ${#cid} = 32 ] || return 1
     for d in $BACKUP_DIR/*-$cid-*/; do
         [ -s "$d/VERIFIED" ] && [ -s "$d/WRITTEN" ] && grep -qx "cid $cid" "$d/partitions.txt" &&
-            task "Checking this Echo's backup" _backup_whole "$d" && return 0
+            grep -qx "model $DEVICE" "$d/partitions.txt" && task "Checking this Echo's backup" _backup_whole "$d" && return 0
     done
     return 1
 }
@@ -301,10 +385,16 @@ _backup_known() {
 # backup_before STEP: what scripts/setup.sh asks before every step, however it came there ("skip this step", "Keep it as it
 # is", --from): the steps that write to the Echo's partitions do not start without its backup.  Models with BACKUP=1
 backup_before() {
+    local a p FACTORY FACTORY_RAW
     [ "$BACKUP" = 1 ] && [ -z "$DRY" ] || return 0
     case $1 in root|network|install) ;; *) return 0;; esac         # (flash: its own step_flash, after its other checks)
     pick_serial
     waitfor "Waiting for the Echo on adb|The Echo is on adb" 'adb_is recovery || adb_is device' "$TWRP_HINT" || return 1
+    if adb_is device; then
+        a=$(_b_sh 20 'getprop ro.product.device'); p=$(. "devices/$DEVICE/device.conf" && echo "$PRODUCT")
+        [ -n "$a" ] && { [ "$a" = "$p" ] || [ "$a" = "$DEVICE" ]; } ||
+            { fail "The Echo on adb says it is '${a:-nothing}', not the $(_model_name $DEVICE) you chose. Nothing was written."; return 1; }
+    else _model_code || return 1; fi
     _backup_known && return 0
     warn "No backup of this Echo here was compared with it yet. Nothing is written to it before that."
     if ! adb_is recovery; then
@@ -320,10 +410,12 @@ backup_before() {
 # restore_partition DIR NAME: refuses everything but the partitions an install writes: a wrong lk, tee or preloader and
 # the Echo may not start again.  Where it goes is asked of the Echo, never typed
 restore_partition() {
-    local dir=${1%/} name=$2 PLAN line dev bytes sum img a
+    local dir=${1%/} name=$2 PLAN FACTORY FACTORY_RAW DEVICE line dev bytes sum img a
     case $name in system_[ab]|boot_[ab]|vendor_[ab]) ;; *) fail "$name: only system, boot and vendor, of slot _a or _b, are put back here (docs/BACKUP.md)."; return 1;; esac
     [ -s "$dir/VERIFIED" ] || { fail "$dir is not a finished backup."; return 1; }
-    task "Checking the backup" _backup_whole "$dir" || return 1
+    DEVICE=$(sed -n 's/^model //p' "$dir/partitions.txt")            # as it was made: nothing is chosen here
+    [[ $DEVICE =~ ^[a-z]+$ ]] || { fail "$dir names no model. Nothing was written."; return 1; }
+    task "Checking the backup" _backup_whole "$dir" && _model_image "$dir" || return 1
     _backup_look || return 1
     [ "$BACKUP_DD" = "toybox dd" ] || { fail "This TWRP has no toybox dd, the only one seen to write here."; return 1; }
     [ "$(grep -v '^#' "$dir/partitions.txt")" = "$PLAN" ] || { fail "This is not the Echo in $dir, or its partitions are others now. Nothing was written."; return 1; }
