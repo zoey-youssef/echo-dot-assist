@@ -5,7 +5,7 @@
 > [!NOTE]
 > **This is a fork** of [Gamer92000/echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist), which the wiki links
 > below lead to. What it changes has not been tried on an Echo, and it publishes no builds. Please report problems with
-> it here, not there.
+> it here, not there. Before the first Echo: [the order to go in](docs/FIRST-FLASH.md).
 
 The Echo keeps what it is good at: Amazon's microphone processing and wake word engine, so it still hears you across
 the room and over its own music. Only Alexa goes. In its place runs `hassmic`, a small daemon that Home Assistant finds

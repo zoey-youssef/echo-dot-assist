@@ -5,8 +5,9 @@ copies the Echo's partitions from TWRP to this PC before it wipes or writes any 
 ([`scripts/lib/backup.sh`](../scripts/lib/backup.sh)). Anything that does not match, a connection that breaks off, a
 full disk: it stops, and nothing has been written.
 
-**Not tried on an Echo yet**, neither the copying nor the way back. The tests run against a made-up Echo. What is
-assumed of the real one's TWRP, and looked at by the setup before the first copy, so that a wrong guess stops it:
+**Not tried on an Echo yet**, neither the copying nor the way back: [the first time, in which order](FIRST-FLASH.md).
+The tests run against a made-up Echo. What is assumed of the real one's TWRP, and looked at by the setup before the
+first copy, so that a wrong guess stops it:
 
 - partitions by name under `/dev/block/platform/.../by-name`, `userdata` among them, and both boot areas
   (`mmcblk0boot0`, `mmcblk0boot1`);
