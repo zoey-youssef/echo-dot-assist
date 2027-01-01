@@ -371,6 +371,41 @@ qemu_arm() {
         unshare --user --map-root-user --pid --fork true 2> /dev/null || { fail "still no user namespace"; return 1; }
 }
 
+# The firmware at the moment it is flashed (step_flash).  need_files looks at it hours earlier, or never: "s" at the files
+# step, --from flash.  What TWRP itself refuses is its builder's choice, so nothing here counts on it.
+# firmware_checked: the file on this PC is the one device.conf pins, by its name the chosen model's and the version it
+# says, by its checksum that very file.  Before the wipe.  Asks for the right one itself: the files step counts as done by
+# then, and --from files would not run it again
+firmware_checked() {
+    local f=$FW/$FIRMWARE_FILE n=
+    [[ $FIRMWARE_SHA256 =~ ^[0-9a-f]{64}$ ]] && [ -n "$PRODUCT" ] && [ -n "$FIRMWARE_ID" ] && [[ $FIRMWARE_FILE == *-"$PRODUCT-${FIRMWARE_ID}_"* ]] || {
+        fail "devices/$DEVICE/device.conf does not say which firmware is this model's (name, version, checksum)."; info "Nothing was wiped or written."; return 1; }
+    if [ -n "$DRY" ] || [ -f "$f" ]; then
+        task "Checking the firmware file ($FIRMWARE_ID)" _good "$f" $FIRMWARE_SHA256 && return 0
+        while [ -e "$f.wrong$n" ]; do n=$((n + 1)); done
+        mv "$f" "$f.wrong$n" || return 1
+        fail "$f is not Fire OS $FIRMWARE_ID as it has to be: another version under that name, or a download that broke. Moved aside to $f.wrong$n"
+    else
+        fail "$f is not there."
+    fi
+    info "Nothing was wiped or written. Leave the Echo in TWRP: this goes on once the right file is there."
+    need_files "$f" $FIRMWARE_SHA256 "Fire OS $FIRMWARE_ID: $FTVDB"
+    [ -n "$DRY" ] || [ -f "$f" ] || return 1          # (without a terminal need_files fails after every wait, by its _clr)
+    backup_partitions || return 1        # that took a while: is it still the same Echo, as it was?
+    task "Checking the firmware file ($FIRMWARE_ID)" _good "$f" $FIRMWARE_SHA256
+}
+# firmware_arrived: the Echo's copy is that file too.  After the push and again before the second install, for which TWRP
+# was started anew
+firmware_arrived() {
+    task "Checking the firmware on the Echo" _firmware_there && return 0
+    fail "The firmware on the Echo is not the file that was sent: it is not installed."
+    info "Leave the Echo in TWRP and try again. If it happens twice: the USB wires, a shorter cable, another port."; return 1
+}
+_firmware_there() {
+    local s; s=$(timeout 600 adb shell 'sha256sum /sdcard/update.zip' < /dev/null | tr -d '\r' | cut -c1-64)
+    [ "$s" = "$FIRMWARE_SHA256" ] || { echo "the Echo's copy: '$s', the firmware: $FIRMWARE_SHA256"; return 1; }
+}
+
 # need_files DEST SHA256 "where to get it" [DEST SHA256 "where"]...: waits until every DEST is there with its checksum.
 # Files are picked up from ~/Downloads or the repository root the moment they land there (not while a browser is still
 # writing them), so the user only has to download them.

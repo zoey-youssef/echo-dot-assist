@@ -9,9 +9,14 @@ trap 'chmod -R u+w "${Q:?}"; rm -rf "${Q:?}"' EXIT; fail=0
 ok_() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 LOG=$Q/log; : > $LOG
 . scripts/lib/setup.sh > /dev/null 2>&1
-NOREAD= DRY= TTY= FW=x FIRMWARE_FILE=fw.bin TWRP_HINT= TASK_NOTE=
+NOREAD= DRY= TTY= FW=x FILE= TWRP_HINT= TASK_NOTE=
 wait_adb() { [ "$(adb get-state)" = $1 ]; }; twrp_check() { :; }; sleep() { :; }; pick_serial() { :; }
 adb_is() { [ "$(adb get-state)" = $1 ]; }; waitfor() { eval "$2"; }
+# need_files waiting for a download: MEANWHILE is what happens then; nothing set: the person gives up
+_tick() { case $1 in "Waiting for you to save"*) [ -n "$MEANWHILE" ] || exit 1; eval "$MEANWHILE";; esac; }
+HOME=$Q/home; mkdir -p $HOME/Downloads; MEANWHILE=
+# (the real one keeps what it saw in an associative array, which a Mac's bash 3 lacks)
+[ ${BASH_VERSINFO[0]} -ge 4 ] || _pickup() { [ -s "$HOME/Downloads/${1##*/}" ] && _good "$HOME/Downloads/${1##*/}" $2 && mv "$HOME/Downloads/${1##*/}" "$1"; }
 timeout() { shift; "$@"; }                 # (coreutils' would run the real adb)
 slot() { cat $E/slot; }
 CID_A=150100424a4e42344b3a1f7d22c0a5f3 CID_B=150100424a4e42344b3a1f7d22c0a5f4
@@ -40,11 +45,11 @@ make_echo() {                              # DIR CID (of the model DEVICE)
 adb() {
     local how=$1 cmd c; shift; cmd="$*"
     [ ! -e $E/gone ] || return 1
-    c=${cmd//\/tmp\/hm-/$E/tmp/hm-}; c=${c//\/dev\/block/$B}; c=${c//\/sys\/class/$E/sys/class}; c=${c//\/proc\//$E/proc/}
+    c=${cmd//\/tmp\/hm-/$E/tmp/hm-}; c=${c//\/dev\/block/$B}; c=${c//\/sys\/class/$E/sys/class}; c=${c//\/proc\//$E/proc/}; c=${c//\/sdcard\//$E/sdcard/}
     case $how in
     get-state) cat $E/state; return 0;;
-    reboot) echo ${cmd:-device} > $E/state; echo "reboot $cmd" >> $E/seen; return 0;;
-    push) case $cmd in *" /tmp/hm-"*) cp "$1" "$E$2";; *) echo "push $cmd" >> $E/writes;; esac; return 0;;
+    reboot) echo ${cmd:-device} > $E/state; [ ! -e $E/spoil ] || echo x >> $E/sdcard/update.zip; echo "reboot $cmd" >> $E/seen; return 0;;
+    push) case $cmd in *" /tmp/hm-"*) cp "$1" "$E$2";; *) echo "push $cmd" >> $E/writes; mkdir -p $E/sdcard; cp "$1" "$E$2"; case $BREAK in push*) head -c 9 "$1" > "$E$2";; esac;; esac; return 0;;
     pull) case $BREAK in pull*) head -c 1000 "$E$1" > "$2"; return 0;; crlf*) sed "s/\$/$(printf '\r')/" "$E$1" > "$2"; return 0;; esac; cp "$E$1" "$2"; return;;
     esac
     [ -z "$NOREAD" ] || [[ $cmd != *of=* ]] || c=${c//$B\/$NOREAD/$B/none}      # dd finds nothing there
@@ -68,12 +73,17 @@ adb() {
 }
 
 # --- step_flash, from a folder of its own (backups/ is made in the current one)
+# the firmware file, as FILE says: the pinned one, "other" under its name, none ("gone"); PIN: device.conf's checksum
+firmware() {
+    . $TOP/devices/$DEVICE/device.conf; FW=x; mkdir -p x; echo "the firmware" > x/$FIRMWARE_FILE; FIRMWARE_SHA256=${PIN-$(sha256sum < x/$FIRMWARE_FILE | cut -c1-64)}
+    case $FILE in other) echo "another" > x/$FIRMWARE_FILE;; gone) rm x/$FIRMWARE_FILE;; esac
+}
 try() {                                    # -> r: step_flash's status
-    ( cd $Q/pc && eval "$(sed -n '/^step_flash() {/,/^}/p' $TOP/devices/$DEVICE/setup.sh)" && step_flash ) > $Q/out 2>&1; r=$?
+    ( cd $Q/pc && firmware && eval "$(sed -n '/^step_flash() {/,/^}/p' $TOP/devices/$DEVICE/setup.sh)" && step_flash ) > $Q/out 2>&1; r=$?
 }
 fresh() { chmod -R u+w "${Q:?}/pc" 2>/dev/null; rm -rf "${Q:?}/pc" "${Q:?}/echo" "${Q:?}/echo2"; mkdir $Q/pc; ln -s $TOP/devices $Q/pc/devices; : > $LOG; BREAK=; make_echo $Q/echo $CID_A; }
 sealed() { ls $Q/pc/backups/*/VERIFIED > /dev/null 2>&1; }
-because() { cat $Q/out $LOG | grep -q -e "$2" || { ok_ 1 "$DEVICE: $1: but not because of \"$2\""; tail -5 $Q/out $LOG; }; }
+because() { cat $Q/out $LOG | grep -q -e "$2" || { ok_ 1 "$DEVICE: $1: but not because of \"$2\""; tail -n 5 $Q/out; tail -n 5 $LOG; }; }
 # stops WHAT WHY: before any write, and for that reason, by the words on the screen or in the log since fresh
 stops() { [ $r != 0 ] && [ ! -s $E/writes ]; ok_ $? "$DEVICE: $1: stopped, nothing written to the Echo"; because "$1" "$2"; }
 stops_bare() { stops "$@"; ! sealed; ok_ $? "...and no backup counts as finished"; }
@@ -243,6 +253,47 @@ fresh; backup_only; echo device > $E/state; : > $E/seen; : > $Q/ran; walk "flash
 ok_ $? "a backup made by hand: into TWRP to compare it first, then marked"
 fresh; backup_only; part mmcblk0p3 65536; echo device > $E/state; : > $Q/ran; walk "flash" s; [ "$ran" = "build " ] && [ ! -e $Q/pc/backups/*/WRITTEN ]; ok_ $? "...and an Echo changed since: nothing that writes ran"
 make_echo $Q/echo2 $CID_B; echo device > $E/state; BREAK="pull x"; : > $Q/ran; walk "flash root build" s; [ "$ran" = "" ]; ok_ $? "another Echo's backup does not count"
+
+# --- the firmware file, looked at when it is flashed and not only at the files step
+installs() { grep -c 'twrp install' $E/writes; }
+for DEVICE in radar donut biscuit cupcake; do
+    fresh; FILE=other; try; stops "another file under the firmware's name" "is not Fire OS"
+    fresh; FILE=gone; try; stops "no firmware file" "is not there"; FILE=
+    fresh; BREAK="push x"; try; [ $r != 0 ] && [ $(installs) = 0 ] && [ ! -e $Q/pc/backups/*/WRITTEN ] && grep -q "not the file that was sent" $Q/out; ok_ $? "$DEVICE: a firmware that arrives damaged: not installed, not marked as written to"
+    BREAK=; try; [ $r = 0 ] && [ $(installs) = 2 ]; ok_ $? "...and tried again: installed"
+    fresh; : > $E/spoil; try; [ $r != 0 ] && [ $(installs) = 1 ] && grep -q "not the file that was sent" $Q/out; ok_ $? "$DEVICE: damaged when TWRP was started anew: not installed a second time"
+done
+# the real loop with the real step: "s" at the files step, and --from flash (the steps before it count as done)
+keyed=$(sed -n '/^for ((i = 1; i <= n; i++)); do/,/^done/p' scripts/setup.sh | sed 's|< /dev/tty|<\&3|')      # each key read once
+bash -n <<< "$keyed" && grep -q 'read -r a <&3' <<< "$keyed"; ok_ $? "the steps' loop reads its keys here"
+past() {                                   # DONE KEYS.  -> ran
+    : > $Q/ran
+    ( cd $Q/pc; firmware; BACKUP=1 DONE_IDS=" $1 " STEP_LIST=("files|f" "flash|f" "root|r") n=3 BUILD_MODE=prebuilt
+      header() { :; }; done_ids() { :; }; step_files() { return 1; }; step_root() { echo root >> $Q/ran; }
+      eval "$(sed -n '/^step_flash() {/,/^}/p' $TOP/devices/$DEVICE/setup.sh)"; exec 3<<< "$2"; eval "$keyed" ) > $Q/out 2>&1; r=$?
+    ran=$(tr '\n' ' ' < $Q/ran)
+}
+# the files step is done and is not run again: the flash step asks for the right file, and goes on with it
+save() { echo "the firmware" > $HOME/Downloads/$(. $TOP/devices/$DEVICE/device.conf; echo $FIRMWARE_FILE); }
+for DEVICE in radar donut biscuit cupcake; do
+    fresh; FILE=other; save; past files q; f=$(ls $Q/pc/x/*.wrong)
+    [ $r = 0 ] && [ $(installs) = 2 ] && [ "$ran" = "root " ] && [ "$(cat $f)" = another ] && grep -q "Nothing was wiped or written" $Q/out; ok_ $? "$DEVICE: files step done, another file: moved aside, the right one taken and flashed"
+    fresh; FILE=gone; save; past files q; [ $r = 0 ] && [ $(installs) = 2 ]; ok_ $? "$DEVICE: files step done, no file: the right one taken and flashed"
+done
+DEVICE=donut; fresh; FILE=other; mkdir $Q/pc/x; f=$Q/pc/x/$(. $TOP/devices/donut/device.conf; echo $FIRMWARE_FILE); echo first > $f.wrong; save; past files q
+[ $r = 0 ] && [ "$(cat $f.wrong)" = first ] && [ "$(cat $f.wrong1)" = another ]; ok_ $? "one moved aside earlier is not written over"
+fresh; make_echo $Q/echo2 $CID_B; use $Q/echo; MEANWHILE='use $Q/echo2; save'; past files q; MEANWHILE=
+[ $r = 0 ] && [ ! -s $Q/echo/writes ] && [ ! -e $Q/pc/backups/*$CID_A*/WRITTEN ] && [ -e $Q/pc/backups/*$CID_B*/WRITTEN ]; ok_ $? "another Echo plugged in while it waits for the file: a backup of its own before its wipe"
+FILE=
+for p in "" 1234; do fresh; PIN=$p; try; unset PIN; stops "'$p' for the firmware's checksum in device.conf" "does not say which firmware"; done
+for v in FIRMWARE_ID=NS9999 FIRMWARE_ID= PRODUCT=radar_puffin FIRMWARE_FILE=update-kindle-radar_puffin-NS6572_user_1_1.bin; do
+    fresh; ( cd $Q/pc && firmware && eval "$v" && cp x/*.bin x/$FIRMWARE_FILE 2> /dev/null; firmware_checked ) > $Q/out 2>&1; r=$?; stops "$v beside the rest of device.conf" "does not say which firmware"
+done
+for DEVICE in radar donut biscuit cupcake; do
+    fresh; FILE=other; past files q; stops "--from flash with another file" "is not Fire OS"
+    fresh; past "" $'s\nq'; stops "\"s\" at the files step, another file" "is not Fire OS"
+    fresh; FILE=; past "" s; [ $r = 0 ] && [ $(installs) = 2 ] && [ "$ran" = "root " ]; ok_ $? "$DEVICE: the same with the pinned file: flashed"
+done
 
 # --- a partition back
 restore() { ( cd $Q/pc; prompt() { printf -v "$1" %s "$TYPED"; }; for p; do restore_partition backups/*$CID_A* $p || exit 1; done ) > $Q/out 2>&1; r=$?; }

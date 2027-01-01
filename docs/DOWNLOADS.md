@@ -2,11 +2,11 @@
 
 Everything the setup (`scripts/setup.sh`) fetches and then runs, builds with, or writes to an Echo. A file that is not
 the pinned one is not used, and is deleted (one you downloaded yourself is moved aside or left where it is). Tests:
-`make unit-setup_downloads`, `make unit-setup_firebreak`.
+`make unit-setup_downloads`, `make unit-setup_firebreak`; the firmware at the flash: `make unit-setup_backup`.
 
 | What | For | From | Held to | Checked in |
 |---|---|---|---|---|
-| Amazon's firmware (`.bin`) | flashed onto the Echo | **you**, in the browser (FTVDB) | SHA-256, `FIRMWARE_SHA256` in the model's `device.conf` | `need_files`, `scripts/lib/setup.sh` |
+| Amazon's firmware (`.bin`) | flashed onto the Echo | **you**, in the browser (FTVDB) | SHA-256, `FIRMWARE_SHA256` in the model's `device.conf`; on the Echo 2, Echo Dot 2 and 3 and Echo Input again right before the wipe, and the Echo's copy before each install | `need_files`, `firmware_checked`, `firmware_arrived`, `scripts/lib/setup.sh` |
 | `boot.img`, system image out of it (Echo Shows) | flashed onto the Echo | the firmware above | SHA-256, `BOOT_SHA256`, `SYSTEM_IMG_SHA256` in `device.conf` | the model's `setup.sh`, `scripts/install-boot.sh` |
 | Android NDK r21e | builds the Echo's programs | dl.google.com, 1190670072 bytes | SHA-256, `NDK_SHA256` (Google's SHA-1: `c3ebc83c96a4d7f539bd72c241b2be9dcd29bda9`) | `ndk_get`, `scripts/lib/setup.sh`; CI: `build.yml` |
 | Kernel sources | build the Wi-Fi motion module | cdn.kernel.org | SHA-256, `KSRC_SHA256` | `scripts/kernel-tools.sh`; pins in `device.mk`, `Makefile` |

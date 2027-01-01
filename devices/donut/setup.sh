@@ -83,8 +83,10 @@ step_flash() {
     wait_adb recovery "$TWRP_HINT" || return 1
     twrp_check || return 1
     backup_partitions || return 1        # nothing is wiped without a checked copy
+    firmware_checked || return 1         # nor for a file that is not the pinned one, however the files step went
     task "Wiping cache and data" adb shell 'twrp wipe cache && twrp wipe data' || return 1
     task "Copying the firmware to the Echo" adb push $FW/$FIRMWARE_FILE /sdcard/update.zip || return 1
+    firmware_arrived || return 1
     [ -n "$DRY" ] || s0=$(slot)
     backup_writing || return 1           # scripts/lib/backup.sh: the first write to what is in the backup
     task "Flashing the first slot" adb shell twrp install /sdcard/update.zip || return 1
@@ -94,6 +96,7 @@ step_flash() {
     task "Restarting TWRP" adb reboot recovery || return 1
     [ -n "$DRY" ] || sleep 5
     wait_adb recovery "$TWRP_HINT" || return 1
+    firmware_arrived || return 1
     task "Flashing the second slot" adb shell twrp install /sdcard/update.zip || return 1
     [ -n "$DRY" ] || { s2=$(slot); [ "$s2" != "$s1" ] || { fail "the second install went into slot $s1 again"; return 1; }; }
     task "Restarting TWRP" adb reboot recovery

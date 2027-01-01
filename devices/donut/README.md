@@ -113,8 +113,10 @@ Flash the firmware into both A/B slots:
 
 ```sh
 F=firmware/donut/update-kindle-donut_puffin-NS65741_user_8138_0013222529668.bin
+( . devices/donut/device.conf; echo "$FIRMWARE_SHA256  $F" ) | sha256sum -c   # go on only if it says OK
 adb shell twrp wipe cache; adb shell twrp wipe data
 adb push $F /sdcard/update.zip
+adb shell sha256sum /sdcard/update.zip; sha256sum $F    # the same twice, or push again
 adb shell twrp install /sdcard/update.zip      # "Flashing A/B zip to inactive slot: B" (or A); it becomes the active slot
 adb reboot recovery        # wait for the white ring; TWRP now runs from the slot just flashed
 adb shell twrp install /sdcard/update.zip      # must name the OTHER slot this time

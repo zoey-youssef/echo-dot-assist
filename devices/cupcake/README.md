@@ -76,8 +76,10 @@ back by hand):
 
 ```sh
 F=firmware/cupcake/update-kindle-cupcake-NS6575_user_8338_0013323244164.bin
+( . devices/cupcake/device.conf; echo "$FIRMWARE_SHA256  $F" ) | sha256sum -c   # go on only if it says OK
 adb shell twrp wipe cache; adb shell twrp wipe data
 adb push $F /sdcard/update.zip
+adb shell sha256sum /sdcard/update.zip; sha256sum $F    # the same twice, or push again
 adb shell twrp install /sdcard/update.zip      # one slot; it becomes the active one
 adb reboot recovery
 adb shell twrp install /sdcard/update.zip      # must name the OTHER slot this time

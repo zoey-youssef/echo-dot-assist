@@ -466,7 +466,7 @@ stops and names the sysctl, which the setup's `qemu_arm` asks to set).
   `STEPS` list + `step_<id>` functions using `scripts/lib/setup.sh`; `--dry-run` walks them without running). Keep
   the two in step.  With `BACKUP=1` (radar, donut, biscuit, cupcake) no step writes without a finished backup of that
   very Echo, by its eMMC's cid, nor to an Echo that is not the model chosen by its own word (idme's device_type_id against
-  device.conf `FACTORY_CODES`, `_model_code`; `ro.product.device` in the backup's system images against `PRODUCT`, `_model_image`) (`scripts/lib/backup.sh`: `backup_partitions` in `step_flash` and `backup_writing` (the mark WRITTEN) right before its first write, `backup_before` in
+  device.conf `FACTORY_CODES`, `_model_code`; `ro.product.device` in the backup's system images against `PRODUCT`, `_model_image`) (`scripts/lib/backup.sh`: `backup_partitions` in `step_flash` and `backup_writing` (the mark WRITTEN) right before its first write, `firmware_checked` before the wipe and `firmware_arrived` before each install (the pinned file, however the files step went), `backup_before` in
   `scripts/setup.sh`'s loop; `scripts/restore-partition.sh`; docs/BACKUP.md; `make unit-setup_backup`).  Whatever the setup downloads is pinned, in one place each (the NDK: `ndk_get`), and
   deleted when it is another file: docs/DOWNLOADS.md has every one, a new download gets a row there (`make unit-setup_downloads`).  The unlock and boot-root are never run, installed, wrapped or retold by either: they are
   R0rt1z2's, who asks that they are only run by hand as his XDA thread says (kamakiri-donut v1.1.0's LICENSE);
